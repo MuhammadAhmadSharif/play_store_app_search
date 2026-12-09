@@ -122,7 +122,7 @@ function appCard(app, rank) {
   ${app.summary?`<div class="card-summary">${escHtml(app.summary)}</div>`:''}
   <div class="card-footer-actions" onclick="event.stopPropagation()">
     <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(nichePhrase)}', '${escJs(ctry)}')" title="Validate this app's niche & mine competitor pain points">💡 Niche Blueprint</button>
-    <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(nichePhrase)}', '${escJs(ctry)}')" title="Run Keyword ASO analysis">📊 ASO</button>
+    <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(nichePhrase)}', '${escJs(ctry)}')" title="Run Keyword ASO analysis">⌗ ASO</button>
   </div>
 </div>`;
 }
@@ -178,7 +178,7 @@ function detailView(app) {
     </div>
     ${kwHtml}
     <div class="detail-actions">
-      <button class="btn-outline" onclick="quickAnalyzeKeyword('${(app.title||'').replace(/'/g, "\\'")}')">Analyze Title Keyword 📊</button>
+      <button class="btn-outline" onclick="quickAnalyzeKeyword('${(app.title||'').replace(/'/g, "\\'")}')">Analyze Title Keyword ⌗</button>
       <button class="btn-outline" onclick="loadSimilar('${app.appId}')">Similar apps</button>
       <button class="btn-outline" onclick="loadReviews('${app.appId}')">Reviews</button>
       ${app.developerId?`<button class="btn-outline" onclick="loadDev('${app.developerId}')">More by dev</button>`:''}
@@ -423,7 +423,7 @@ async function runSearch() {
       bannerHtml = `
         <div class="search-aso-banner">
           <div class="search-aso-banner-left">
-            <span class="aso-banner-icon">📊</span>
+            <span class="aso-banner-icon">⌗</span>
             <div>
               <div class="aso-banner-title">
                 ASO &amp; Niche Pulse for "<strong>${escHtml(sTerm)}</strong>" (${sCountry})
@@ -1139,7 +1139,7 @@ function renderKeywordCompareReport(el, data) {
       <td style="font-family:var(--mono);color:var(--yellow)">${item.avgRating}★</td>
       <td>
         <div style="display:flex;gap:6px">
-          <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">📊 Deep</button>
+          <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">⌗ Deep</button>
           <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(item.keyword)}', '${escJs(data.country)}')">🛠 Plan</button>
         </div>
       </td>
@@ -1695,7 +1695,7 @@ function renderIdeaCard(idea) {
           🛠 Build Blueprint &amp; Pain Points
         </button>
         <button class="btn-outline" style="flex:0 0 auto" onclick="quickAnalyzeKeyword('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')">
-          📊 ASO
+          ⌗ ASO
         </button>
       </div>
     </div>

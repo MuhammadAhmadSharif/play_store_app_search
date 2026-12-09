@@ -1313,6 +1313,7 @@ body {
 }
 .aso-banner-icon {
   font-size: 24px;
+  color: var(--accent);
 }
 .aso-banner-title {
   font-size: 14px;
