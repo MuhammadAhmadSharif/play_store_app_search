@@ -156,7 +156,7 @@
       <div class="search-row">
         <div class="autocomplete-wrap" style="flex:2">
           <input class="search-input" id="searchQuery" type="text" autocomplete="off"
-            placeholder="Search by app name, keyword, or package ID (e.g. spotify, whatsapp, inshot, com.adobe.scan.android)..." />
+            placeholder="Search by app name, keyword, or package ID (e.g. ebook converter, speed camera, com.spotify.music)..." />
           <ul class="suggest-list" id="suggestList"></ul>
         </div>
         <div class="country-select-wrap">
@@ -179,151 +179,157 @@
           </select>
         </div>
         <button class="btn-primary" id="searchBtn">Search</button>
+        <button type="button" class="btn-outline search-filter-toggle" id="searchFiltersToggleBtn">
+          ⚙ Filters <span class="filter-count-pill" id="searchActiveFilterCount" style="display:none">0</span>
+        </button>
       </div>
 
       <div class="quick-ids">
-        <span class="preset-label">Quick App searches:</span>
-        <button class="chip" onclick="quickSearchApp('spotify')">Spotify</button>
-        <button class="chip" onclick="quickSearchApp('whatsapp')">WhatsApp</button>
-        <button class="chip" onclick="quickSearchApp('inshot')">InShot</button>
-        <button class="chip" onclick="quickSearchApp('capcut')">CapCut</button>
-        <button class="chip" onclick="quickSearchApp('duolingo')">Duolingo</button>
-        <button class="chip" onclick="quickSearchApp('telegram')">Telegram</button>
-      </div>
-
-      <div class="hint-bar">
-        <span class="hint-icon">💡</span>
-        Leave keyword empty and set <strong>Release date</strong> + <strong>Min installs 1K+</strong> to discover recently released apps.
-      </div>
-
-      <label class="scope-toggle">
-        <input id="searchAllCategories" type="checkbox" />
-        <span>
-          <strong>Search all categories</strong>
-          Fan out across Play Store categories when browsing without a keyword.
-        </span>
-      </label>
-
-      <div class="filter-section-label">Filters</div>
-      <div class="filter-grid">
-        <div class="filter-group">
-          <label>Category</label>
-          <select id="searchCategory"><option value="">All categories</option></select>
-        </div>
-        <div class="filter-group">
-          <label>Sort by</label>
-          <select id="searchSort">
-            <option value="1">Relevance</option>
-            <option value="2">Rating</option>
-            <option value="3">Newest first</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Results limit</label>
-          <select id="searchNum">
-            <option value="20">20</option>
-            <option value="50" selected>50</option>
-            <option value="100">100</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Price</label>
-          <select id="searchPrice">
-            <option value="">All</option>
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Min installs</label>
-          <select id="searchMinInstalls">
-            <option value="" selected>Any</option>
-            <option value="1000">1K+</option>
-            <option value="5000">5K+</option>
-            <option value="10000">10K+</option>
-            <option value="50000">50K+</option>
-            <option value="100000">100K+</option>
-            <option value="500000">500K+</option>
-            <option value="1000000">1M+</option>
-            <option value="10000000">10M+</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Max installs</label>
-          <select id="searchMaxInstalls">
-            <option value="">Any</option>
-            <option value="10000">Under 10K</option>
-            <option value="100000">Under 100K</option>
-            <option value="1000000">Under 1M</option>
-            <option value="10000000">Under 10M</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Min rating</label>
-          <select id="searchMinRating">
-            <option value="">Any</option>
-            <option value="3">3.0+</option>
-            <option value="3.5">3.5+</option>
-            <option value="4">4.0+</option>
-            <option value="4.5">4.5+</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Min reviews</label>
-          <select id="searchMinReviews">
-            <option value="">Any</option>
-            <option value="100">100+</option>
-            <option value="1000">1K+</option>
-            <option value="10000">10K+</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Content rating</label>
-          <select id="searchContent">
-            <option value="">All</option>
-            <option value="Everyone">Everyone</option>
-            <option value="Teen">Teen</option>
-            <option value="Mature 17+">Mature 17+</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="filter-section-label" style="margin-top:4px">Release date</div>
-      <div class="date-presets">
-        <span class="preset-label">Quick:</span>
-        <button class="chip" onclick="setDatePreset(7)">7 days</button>
-        <button class="chip" onclick="setDatePreset(30)">30 days</button>
-        <button class="chip" onclick="setDatePreset(90)">3 months</button>
-        <button class="chip" onclick="setDatePreset(180)">6 months</button>
-        <button class="chip" onclick="setDatePreset(365)">1 year</button>
-        <button class="chip" onclick="setDatePreset(730)">2 years</button>
-        <button class="chip chip-clear" onclick="clearDates()">✕ Clear</button>
-      </div>
-      <div class="filter-grid" style="margin-top:8px">
-        <div class="filter-group">
-          <label>Released after</label>
-          <input type="date" id="searchReleasedAfter" />
-        </div>
-        <div class="filter-group">
-          <label>Released before</label>
-          <input type="date" id="searchReleasedBefore" />
-        </div>
-      </div>
-
-      <div class="quick-searches">
-        <span class="preset-label">Quick discover:</span>
-        <button class="chip chip-action" onclick="quickDiscover(7, 'TOOLS')">New Tools (7d)</button>
-        <button class="chip chip-action" onclick="quickDiscover(30, 'GAME')">New Games (30d)</button>
-        <button class="chip chip-action" onclick="quickDiscover(30, 'PRODUCTIVITY')">New Productivity (30d)</button>
+        <span class="preset-label">Quick searches:</span>
+        <button class="chip" onclick="quickSearchApp('ebook converter')">ebook converter</button>
+        <button class="chip" onclick="quickSearchApp('speed camera detector')">speed camera</button>
+        <button class="chip" onclick="quickSearchApp('heic to jpg')">heic to jpg</button>
+        <button class="chip" onclick="quickSearchApp('decibel meter')">decibel meter</button>
+        <button class="chip" onclick="quickSearchApp('pdf scanner')">pdf scanner</button>
+        <button class="chip" onclick="quickSearchApp('habit tracker')">habit tracker</button>
+        <span class="preset-label" style="margin-left:8px">Quick discover:</span>
+        <button class="chip chip-action" onclick="quickDiscover(30, 'TOOLS')">New Tools (30d)</button>
+        <button class="chip chip-action" onclick="quickDiscover(60, 'PRODUCTIVITY')">New Productivity (60d)</button>
         <button class="chip chip-action" onclick="quickDiscover(90, '')">All Recent (90d)</button>
+      </div>
+
+      <div class="quick-ids" id="searchRecentRow" style="display:none"></div>
+
+      <!-- Collapsible Advanced Filters Drawer -->
+      <div class="collapsible-drawer" id="searchFiltersDrawer">
+        <div class="drawer-header-row">
+          <div class="filter-section-label" style="margin-bottom:0">Advanced Filters &amp; Release Window</div>
+          <button type="button" class="chip chip-clear" id="searchResetFiltersBtn">✕ Reset All Filters</button>
+        </div>
+
+        <label class="scope-toggle">
+          <input id="searchAllCategories" type="checkbox" />
+          <span>
+            <strong>Browse across all top categories</strong>
+            Fan out across 12 Play Store categories when searching without a keyword.
+          </span>
+        </label>
+
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label>Category</label>
+            <select id="searchCategory"><option value="">All categories</option></select>
+          </div>
+          <div class="filter-group">
+            <label>Sort by</label>
+            <select id="searchSort">
+              <option value="1">Relevance</option>
+              <option value="4">Velocity (Installs/Day)</option>
+              <option value="5">Most Installed</option>
+              <option value="2">Highest Rating</option>
+              <option value="3">Newest First</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Results limit</label>
+            <select id="searchNum">
+              <option value="20">20 (Fastest)</option>
+              <option value="30" selected>30 (Balanced)</option>
+              <option value="50">50</option>
+              <option value="80">80</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Price</label>
+            <select id="searchPrice">
+              <option value="">All</option>
+              <option value="free">Free</option>
+              <option value="paid">Paid</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Min installs</label>
+            <select id="searchMinInstalls">
+              <option value="" selected>Any</option>
+              <option value="1000">1K+</option>
+              <option value="5000">5K+</option>
+              <option value="10000">10K+</option>
+              <option value="50000">50K+</option>
+              <option value="100000">100K+</option>
+              <option value="500000">500K+</option>
+              <option value="1000000">1M+</option>
+              <option value="10000000">10M+</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Max installs</label>
+            <select id="searchMaxInstalls">
+              <option value="">Any</option>
+              <option value="10000">Under 10K</option>
+              <option value="100000">Under 100K (Indie)</option>
+              <option value="500000">Under 500K</option>
+              <option value="1000000">Under 1M</option>
+              <option value="10000000">Under 10M</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Min rating</label>
+            <select id="searchMinRating">
+              <option value="">Any</option>
+              <option value="3">3.0+</option>
+              <option value="3.5">3.5+</option>
+              <option value="4">4.0+</option>
+              <option value="4.5">4.5+</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Min reviews</label>
+            <select id="searchMinReviews">
+              <option value="">Any</option>
+              <option value="100">100+</option>
+              <option value="1000">1K+</option>
+              <option value="10000">10K+</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Content rating</label>
+            <select id="searchContent">
+              <option value="">All</option>
+              <option value="Everyone">Everyone</option>
+              <option value="Teen">Teen</option>
+              <option value="Mature 17+">Mature 17+</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="date-presets">
+          <span class="preset-label">Release date:</span>
+          <button type="button" class="chip" onclick="setDatePreset(7)">7 days</button>
+          <button type="button" class="chip" onclick="setDatePreset(30)">30 days</button>
+          <button type="button" class="chip" onclick="setDatePreset(90)">3 months</button>
+          <button type="button" class="chip" onclick="setDatePreset(180)">6 months</button>
+          <button type="button" class="chip" onclick="setDatePreset(365)">1 year</button>
+          <button type="button" class="chip" onclick="setDatePreset(730)">2 years</button>
+          <button type="button" class="chip chip-clear" onclick="clearDates()">✕ Clear</button>
+        </div>
+        <div class="filter-grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,220px))">
+          <div class="filter-group">
+            <label>Released after</label>
+            <input type="date" id="searchReleasedAfter" />
+          </div>
+          <div class="filter-group">
+            <label>Released before</label>
+            <input type="date" id="searchReleasedBefore" />
+          </div>
+        </div>
       </div>
 
     </div>
     <div class="results-area" id="searchResults">
       <div class="empty-state">
         <div class="empty-icon">⌕</div>
-        <p>Set filters and click Search — keyword is optional</p>
-        <p class="empty-sub">Use release date + min installs to discover new trending apps</p>
+        <p>Search any keyword, package ID, or browse with filters</p>
+        <p class="empty-sub">Every search automatically computes live ASO Volume, Indie Crackability, and Daily Install Velocity.</p>
       </div>
     </div>
   </section>
@@ -331,13 +337,12 @@
   <!-- KEYWORD ASO & VOLUME INTELLIGENCE TAB -->
   <section class="tab-panel" id="tab-keywords">
     <div class="filter-bar">
-      <div class="search-row">
-        <div class="autocomplete-wrap" style="flex:2">
-          <input class="search-input" id="keywordInput" type="text" autocomplete="off"
-            placeholder="Enter keyword to analyze (e.g. photo editor, pdf scanner, vpn proxy, habit tracker)..." />
-          <ul class="suggest-list" id="keywordSuggestList"></ul>
+      <div class="mode-switch-row">
+        <div class="segmented-control">
+          <button type="button" class="seg-btn active" data-aso-mode="single" onclick="setAsoMode('single')">📊 Single Keyword Deep Dive</button>
+          <button type="button" class="seg-btn" data-aso-mode="compare" onclick="setAsoMode('compare')">⚖️ Compare 2–6 Keywords Side-by-Side</button>
         </div>
-        <div class="country-select-wrap">
+        <div class="country-select-wrap" style="min-width:170px">
           <select id="keywordCountry" class="search-select">
             <option value="us" selected>🇺🇸 United States</option>
             <option value="gb">🇬🇧 United Kingdom</option>
@@ -359,25 +364,52 @@
             <option value="mx">🇲🇽 Mexico</option>
           </select>
         </div>
-        <button class="btn-primary" id="keywordAnalyzeBtn">Analyze Keyword</button>
+      </div>
+
+      <!-- Single Keyword Input Row -->
+      <div id="asoSingleControls">
+        <div class="search-row">
+          <div class="autocomplete-wrap" style="flex:2">
+            <input class="search-input" id="keywordInput" type="text" autocomplete="off"
+              placeholder="Enter keyword to analyze (e.g. ebook converter, speed camera detector, decibel meter)..." />
+            <ul class="suggest-list" id="keywordSuggestList"></ul>
+          </div>
+          <button class="btn-primary" id="keywordAnalyzeBtn">Analyze Keyword</button>
+        </div>
+      </div>
+
+      <!-- Batch Compare Input Row -->
+      <div id="asoCompareControls" style="display:none">
+        <div class="search-row">
+          <input class="search-input" id="keywordCompareInput" type="text" autocomplete="off"
+            placeholder="Enter 2–6 comma-separated keywords (e.g. ebook converter, epub to pdf, pdf converter, djvu reader)..." />
+          <button class="btn-primary" id="keywordCompareBtn">Compare Keywords</button>
+        </div>
+        <div class="quick-ids" style="margin-top:8px">
+          <span class="preset-label">Compare presets:</span>
+          <button class="chip chip-action" onclick="quickCompareKeywords('ebook converter, epub to pdf, djvu reader, pdf reader')">Converters Battle</button>
+          <button class="chip chip-action" onclick="quickCompareKeywords('speed camera detector, hud speedometer, obd2 scanner, dashcam')">Driving Tools</button>
+          <button class="chip chip-action" onclick="quickCompareKeywords('decibel meter, lux light meter, wifi analyzer, exif metadata editor')">Sensor Utilities</button>
+        </div>
       </div>
 
       <div class="quick-ids">
         <span class="preset-label">Quick ASO terms:</span>
-        <button class="chip" onclick="quickAnalyzeKeyword('ai chat')">ai chat</button>
+        <button class="chip" onclick="quickAnalyzeKeyword('ebook converter')">ebook converter</button>
+        <button class="chip" onclick="quickAnalyzeKeyword('speed camera detector')">speed camera detector</button>
+        <button class="chip" onclick="quickAnalyzeKeyword('heic to jpg converter')">heic to jpg</button>
+        <button class="chip" onclick="quickAnalyzeKeyword('decibel sound meter')">decibel meter</button>
         <button class="chip" onclick="quickAnalyzeKeyword('pdf scanner')">pdf scanner</button>
-        <button class="chip" onclick="quickAnalyzeKeyword('vpn proxy')">vpn proxy</button>
-        <button class="chip" onclick="quickAnalyzeKeyword('photo editor')">photo editor</button>
-        <button class="chip" onclick="quickAnalyzeKeyword('budget planner')">budget planner</button>
         <button class="chip" onclick="quickAnalyzeKeyword('habit tracker')">habit tracker</button>
-        <button class="chip" onclick="quickAnalyzeKeyword('crypto wallet')">crypto wallet</button>
       </div>
+
+      <div class="quick-ids" id="asoRecentRow" style="display:none"></div>
     </div>
     <div class="results-area" id="keywordResults">
       <div class="empty-state">
         <div class="empty-icon">📊</div>
-        <p>Enter a keyword and select a country to run full ASO analysis</p>
-        <p class="empty-sub">Computes Search Volume, ASO Difficulty, Strategic Opportunity, Download Estimates, and Competitor Title Matching.</p>
+        <p>Analyze a single keyword deeply or compare 2–6 keywords side-by-side</p>
+        <p class="empty-sub">Computes Search Volume, ASO Difficulty, Indie Crackability, Live Long-Tails, Competitor Title Keywords &amp; Actionable Recommendations.</p>
       </div>
     </div>
   </section>
@@ -387,89 +419,122 @@
     <div class="filter-bar">
       <div class="hint-bar">
         <span class="hint-icon">↯</span>
-        Scan Play Store without a country filter by default, or choose a specific/worldwide scope for a broader discovery run.
+        <span><strong>Fast Live-Streaming Breakout Scanner</strong> — Streams batches in real time (zero timeouts), calculates <strong>Daily Install Velocity</strong>, and lets you spot newly launched apps gaining fast organic downloads.</span>
       </div>
 
-      <div class="filter-section-label">Discovery filters</div>
+      <div class="filter-section-label">1. Choose Discovery Focus</div>
+      <div class="idea-pack-grid" id="trendingPresetGrid">
+        <!-- Populated from /api/trending/presets -->
+      </div>
+
+      <div id="trendingCustomRow" style="display:none">
+        <input class="search-input" id="trendingCustomKeywords" type="text"
+          placeholder="Enter comma-separated niche keywords (e.g. ebook converter, epub reader, pdf to epub, djvu viewer)..." />
+      </div>
+
+      <div class="filter-section-label" style="margin-top:2px">2. Scan Filters &amp; Speed</div>
       <div class="filter-grid">
         <div class="filter-group">
-          <label>Released within (days)</label>
-          <input type="number" id="trendingDaysBack" value="30" min="1" max="365" />
+          <label>Scan speed / depth</label>
+          <select id="trendingDepth">
+            <option value="quick" selected>⚡ Quick (12 sources · ~12s)</option>
+            <option value="balanced">⚖️ Balanced (22 sources · ~25s)</option>
+            <option value="deep">🔬 Deep (36 sources · ~45s)</option>
+          </select>
         </div>
         <div class="filter-group">
-          <label>Min rating</label>
-          <input type="number" id="trendingMinRating" value="3.5" min="0" max="5" step="0.1" />
+          <label>Released within (days)</label>
+          <select id="trendingDaysBack">
+            <option value="30">Last 30 days</option>
+            <option value="60">Last 60 days</option>
+            <option value="90" selected>Last 90 days (3m)</option>
+            <option value="180">Last 180 days (6m)</option>
+            <option value="365">Last 365 days (1y)</option>
+            <option value="0">Any release date</option>
+          </select>
         </div>
         <div class="filter-group">
           <label>Min installs</label>
-          <input type="number" id="trendingMinInstalls" value="1000" min="0" step="100" />
+          <select id="trendingMinInstalls">
+            <option value="0">Any installs</option>
+            <option value="500" selected>500+</option>
+            <option value="1000">1K+</option>
+            <option value="5000">5K+</option>
+            <option value="10000">10K+</option>
+            <option value="50000">50K+</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>Min rating</label>
+          <select id="trendingMinRating">
+            <option value="0" selected>Any rating</option>
+            <option value="3.0">3.0+</option>
+            <option value="3.5">3.5+</option>
+            <option value="4.0">4.0+</option>
+            <option value="4.3">4.3+</option>
+          </select>
         </div>
         <div class="filter-group">
           <label>Results per source</label>
-          <input type="number" id="trendingMaxResults" value="5" min="1" max="20" />
+          <select id="trendingMaxResults">
+            <option value="6">6</option>
+            <option value="8" selected>8</option>
+            <option value="12">12</option>
+          </select>
         </div>
         <div class="filter-group">
           <label>Country scope</label>
           <select id="trendingCountry">
-            <option value="" selected>No country filter</option>
-            <option value="worldwide">Worldwide</option>
-            <option value="us">United States</option>
-            <option value="pk">Pakistan</option>
-            <option value="af">Afghanistan</option>
-            <option value="cn">China</option>
-            <option value="in">India</option>
-            <option value="gb">United Kingdom</option>
-            <option value="ca">Canada</option>
-            <option value="au">Australia</option>
-            <option value="bd">Bangladesh</option>
-            <option value="lk">Sri Lanka</option>
-            <option value="np">Nepal</option>
-            <option value="de">Germany</option>
-            <option value="fr">France</option>
-            <option value="tr">Turkey</option>
-            <option value="ae">United Arab Emirates</option>
-            <option value="sa">Saudi Arabia</option>
-            <option value="br">Brazil</option>
-            <option value="jp">Japan</option>
-            <option value="kr">South Korea</option>
+            <option value="us" selected>🇺🇸 United States</option>
+            <option value="worldwide">🌐 Top 5 Global Markets (US/GB/DE/IN/BR)</option>
+            <option value="gb">🇬🇧 United Kingdom</option>
+            <option value="de">🇩🇪 Germany</option>
+            <option value="in">🇮🇳 India</option>
+            <option value="pk">🇵🇰 Pakistan</option>
+            <option value="ca">🇨🇦 Canada</option>
+            <option value="au">🇦🇺 Australia</option>
+            <option value="fr">🇫🇷 France</option>
+            <option value="br">🇧🇷 Brazil</option>
+            <option value="sa">🇸🇦 Saudi Arabia</option>
+            <option value="ae">🇦🇪 UAE</option>
+            <option value="tr">🇹🇷 Turkey</option>
+            <option value="jp">🇯🇵 Japan</option>
           </select>
         </div>
         <div class="filter-group">
-          <label>Sort by</label>
+          <label>Sort results by</label>
           <select id="trendingSort">
-            <option value="newest">Newest</option>
-            <option value="rating">Highest Rated</option>
-            <option value="installs">Most Installed</option>
+            <option value="breakout" selected>🔥 Breakout Score</option>
+            <option value="velocity">⚡ Velocity (Installs/Day)</option>
+            <option value="newest">🆕 Newest First</option>
+            <option value="installs">📈 Most Installed</option>
+            <option value="rating">⭐ Highest Rated</option>
           </select>
         </div>
       </div>
 
-      <div class="hint-bar">
-        <span class="hint-icon">i</span>
-        No country filter uses the scraper default market. Worldwide scans many countries and can take much longer.
-      </div>
-
       <div class="trending-action-row">
-        <button class="btn-primary btn-large" id="trendingBtn">Discover Trending Apps</button>
+        <button class="btn-primary btn-large" id="trendingBtn">⚡ Start Live Breakout Scan</button>
+        <button class="btn-outline idea-stop-btn" id="trendingStopBtn" style="display:none">⏹ Stop Scan</button>
         <label class="auto-refresh-toggle">
           <input type="checkbox" id="trendingAutoRefresh" />
           <span>Auto-refresh every</span>
           <input type="number" id="trendingRefreshMinutes" value="60" min="5" />
-          <span>minutes</span>
+          <span>min</span>
         </label>
       </div>
 
       <div class="trending-status" id="trendingStatus">
         <div class="progress-track"><div class="progress-bar"></div></div>
-        <span>Ready to scan without a country filter.</span>
+        <span>Pick a focus preset and start a fast live breakout scan.</span>
       </div>
       <div class="trending-log" id="trendingLog"></div>
     </div>
     <div class="results-area" id="trendingResults">
       <div class="empty-state">
         <div class="empty-icon">↯</div>
-        <p>Run discovery to scan Play Store trends</p>
-        <p class="empty-sub">Results are deduplicated, enriched with release dates, and cached for 15 minutes.</p>
+        <p>Discover newly released apps already gaining organic installs</p>
+        <p class="empty-sub">Streams results live in batches of 4 sources with real velocity metrics (installs/day) and 1-click Niche Validation.</p>
       </div>
     </div>
   </section>

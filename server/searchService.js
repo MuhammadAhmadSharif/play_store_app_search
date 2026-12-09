@@ -1,33 +1,36 @@
 import gplay from 'google-play-scraper';
 import { analyzeKeyword } from './aso.js';
+import { getAppDetailCached, scrapeSearchIdsCached, mapLimit } from './cache.js';
 
 const searchCache = new Map();
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000; // 10 mins
+const MAX_SEARCH_RESULT_CACHE = 200;
 
-/**
- * Concurrency runner
- */
-async function mapLimit(items, limit, mapper) {
-  const results = new Array(items.length);
-  let cursor = 0;
-  async function worker() {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      try {
-        results[idx] = await mapper(items[idx], idx);
-      } catch {
-        results[idx] = null;
-      }
-    }
+const ALL_CATEGORY_FANOUT = [
+  'TOOLS',
+  'PRODUCTIVITY',
+  'AUTO_AND_VEHICLES',
+  'PHOTOGRAPHY',
+  'MUSIC_AND_AUDIO',
+  'BOOKS_AND_REFERENCE',
+  'HEALTH_AND_FITNESS',
+  'FINANCE',
+  'TRAVEL_AND_LOCAL',
+  'EDUCATION',
+  'MAPS_AND_NAVIGATION',
+  'GAME',
+];
+
+function setBounded(map, key, value, max) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > max) {
+    map.delete(map.keys().next().value);
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }
 
 /**
  * Calculates a smart relevance score for an app against a search query
- * Incorporates title matching depth, package ID resolution, developer branding, and install popularity
- * (Derived from facundoolano/aso, AsoBeast, and RespectASO ranking models)
  */
 export function scoreAppRelevance(app, query) {
   if (!app || !query) return 0;
@@ -75,7 +78,6 @@ export function scoreAppRelevance(app, query) {
   if (summary.includes(q)) score += 200;
 
   // 6. Popularity & legitimacy tier
-  // Ensures authentic primary application ranks ahead of low-download clones with identical titles
   const installs = app.minInstalls || app.maxInstalls || 0;
   if (installs >= 100_000_000) score += 400;
   else if (installs >= 10_000_000) score += 250;
@@ -89,49 +91,10 @@ export function scoreAppRelevance(app, query) {
   return score;
 }
 
-/**
- * Scrapes Google Play search HTML to extract ranked package IDs
- */
 export async function scrapeSearchPackageIds(term, { country = 'us', lang = 'en', num = 25 } = {}) {
-  const url = new URL('https://play.google.com/store/search');
-  url.searchParams.set('q', term);
-  url.searchParams.set('c', 'apps');
-  url.searchParams.set('hl', lang);
-  url.searchParams.set('gl', country);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'accept-language': `${lang}-${country.toUpperCase()},${lang};q=0.9,en;q=0.8`,
-      },
-    });
-
-    if (!response.ok) return [];
-
-    const html = await response.text();
-    const ids = [];
-    const seen = new Set();
-    const appIdPattern = /\/store\/apps\/details\?id=([A-Za-z0-9._]+)/g;
-
-    for (const match of html.matchAll(appIdPattern)) {
-      const appId = decodeURIComponent(match[1]);
-      if (seen.has(appId)) continue;
-      seen.add(appId);
-      ids.push(appId);
-      if (ids.length >= num) break;
-    }
-
-    return ids;
-  } catch (err) {
-    console.error('Failed to scrape search HTML:', err.message);
-    return [];
-  }
+  return scrapeSearchIdsCached(term, { country, lang, num });
 }
 
-/**
- * Normalizes app details from scraper
- */
 function normalizeAppDetail(raw) {
   if (!raw || !raw.appId) return null;
 
@@ -142,6 +105,14 @@ function normalizeAppDetail(raw) {
       .filter(Boolean)
       .slice(0, 5);
   }
+
+  const now = Date.now();
+  const relMs = raw.released ? new Date(raw.released).getTime() : NaN;
+  const ageDays = Number.isFinite(relMs) ? Math.max(1, Math.round((now - relMs) / (1000 * 60 * 60 * 24))) : null;
+  const installsNum = raw.minInstalls || raw.maxInstalls || 0;
+  const estDailyVel = (installsNum >= 500 && ageDays && ageDays >= 7)
+    ? Math.round((installsNum * 1.5) / ageDays)
+    : null;
 
   return {
     title: raw.title || null,
@@ -167,6 +138,8 @@ function normalizeAppDetail(raw) {
     url: raw.url || `https://play.google.com/store/apps/details?id=${encodeURIComponent(raw.appId)}`,
     released: raw.released || null,
     updated: raw.updated || null,
+    ageDays,
+    estDailyVel,
     version: raw.version || null,
     androidVersion: raw.androidVersion || null,
     recentChanges: raw.recentChanges || null,
@@ -176,9 +149,10 @@ function normalizeAppDetail(raw) {
 }
 
 /**
- * Executes an optimized, accurate, country-aware app search
+ * Executes an optimized, cached, country-aware app search with zero duplicate ASO fetches.
  */
 export async function searchAppsWithRelevance(options) {
+  const startedAt = Date.now();
   const {
     q = '',
     country = 'us',
@@ -194,87 +168,115 @@ export async function searchAppsWithRelevance(options) {
     contentRating,
     releasedAfter,
     releasedBefore,
+    allCategories = '',
   } = options;
 
-  const qTerm = q.trim();
-  const fetchLimit = Math.min(Math.max(parseInt(num, 10) || 30, 10), 100);
+  const qTerm = String(q || '').trim();
+  const c = String(country || 'us').trim().toLowerCase();
+  const l = String(lang || 'en').trim().toLowerCase();
+  const fetchLimit = Math.min(Math.max(parseInt(num, 10) || 30, 10), 80);
+  const useAllCategories = !qTerm && String(allCategories) === 'true';
 
-  // Check cache for identical search params
-  const cacheKey = JSON.stringify({ qTerm, country, lang, sort, num: fetchLimit, category, minInstalls, maxInstalls, minRating, price, contentRating, releasedAfter, releasedBefore });
+  const cacheKey = JSON.stringify({
+    qTerm, c, l, sort, num: fetchLimit, category, minInstalls, maxInstalls,
+    minRating, minReviews, price, contentRating, releasedAfter, releasedBefore, useAllCategories,
+  });
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < SEARCH_CACHE_TTL_MS) {
-    return cached.data;
+    return { ...cached.data, cached: true, elapsedMs: Date.now() - startedAt };
   }
 
   let candidates = [];
   let directApp = null;
+  let scope = 'standard';
 
-  // 1. Check if user typed an exact package name (e.g. com.whatsapp or org.telegram.messenger)
+  // 1. Exact package ID lookup
   const isPackageId = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(qTerm);
   if (isPackageId) {
-    try {
-      const exactApp = await gplay.app({ appId: qTerm, country, lang });
-      if (exactApp) {
-        directApp = normalizeAppDetail(exactApp);
-        if (directApp) directApp._isExactPackage = true;
-      }
-    } catch {
-      // not a direct package ID, proceed to search
+    const exactApp = await getAppDetailCached(qTerm, { country: c, lang: l });
+    if (exactApp) {
+      directApp = normalizeAppDetail(exactApp);
+      if (directApp) directApp._isExactPackage = true;
     }
   }
 
-  // 2. Fetch candidate package IDs and ASO metrics concurrently
-  let asoPromise = null;
+  // 2. Gather candidate package IDs
+  const hasDateOrTightFilter = Boolean(releasedAfter || releasedBefore || minInstalls || maxInstalls || minRating || minReviews || category);
+  const candidatePoolSize = hasDateOrTightFilter
+    ? Math.min(Math.max(fetchLimit + 15, 35), 65)
+    : Math.min(fetchLimit + 5, 55);
+
   if (qTerm) {
-    asoPromise = analyzeKeyword(qTerm, { country, lang }).catch(() => null);
-    const scrapedIds = await scrapeSearchPackageIds(qTerm, { country, lang, num: Math.min(fetchLimit + 8, 35) });
-    candidates = scrapedIds.map(appId => ({ appId }));
+    // Prefer gplay.search first, fall back to HTML scrape if empty
+    const scraperItems = await gplay.search({ term: qTerm, country: c, lang: l, num: candidatePoolSize }).catch(() => []);
+    if (Array.isArray(scraperItems) && scraperItems.length) {
+      candidates = scraperItems.map(item => ({ appId: item.appId }));
+    } else {
+      const scrapedIds = await scrapeSearchIdsCached(qTerm, { country: c, lang: l, num: candidatePoolSize });
+      candidates = scrapedIds.map(appId => ({ appId }));
+    }
+  } else if (useAllCategories) {
+    scope = 'all-categories';
+    const perCat = Math.max(4, Math.ceil(candidatePoolSize / ALL_CATEGORY_FANOUT.length));
+    const batches = await mapLimit(ALL_CATEGORY_FANOUT, 6, async (catId) => {
+      const catVal = gplay.category[catId] || catId;
+      return gplay.list({
+        collection: gplay.collection.TOP_FREE,
+        category: catVal,
+        country: c,
+        lang: l,
+        num: perCat,
+      }).catch(() => []);
+    });
+    const seen = new Set();
+    for (const item of batches.flat()) {
+      if (!item?.appId || seen.has(item.appId)) continue;
+      seen.add(item.appId);
+      candidates.push({ appId: item.appId });
+      if (candidates.length >= candidatePoolSize) break;
+    }
   } else {
-    // Keyword-less browse: fetch from top charts
     const chart = await gplay.list({
       collection: gplay.collection.TOP_FREE,
       ...(category ? { category: gplay.category[category] || category } : {}),
-      country,
-      lang,
-      num: fetchLimit,
+      country: c,
+      lang: l,
+      num: candidatePoolSize,
     }).catch(() => []);
-    candidates = chart.map(c => ({ appId: c.appId }));
+    candidates = chart.map(item => ({ appId: item.appId }));
   }
 
-  // If direct app was found, ensure it is at the front of candidates
   if (directApp) {
-    candidates = [{ appId: directApp.appId }, ...candidates.filter(c => c.appId !== directApp.appId)];
+    candidates = [{ appId: directApp.appId }, ...candidates.filter(item => item.appId !== directApp.appId)];
   }
 
-  // 3. Enrich details for candidates using controlled concurrency (5 workers)
-  const enrichedApps = await mapLimit(candidates.slice(0, fetchLimit + 5), 5, async (candidate) => {
+  // 3. Enrich candidate details with higher concurrency (8 workers) + shared cache
+  const enrichedApps = await mapLimit(candidates.slice(0, candidatePoolSize), 8, async (candidate) => {
     if (directApp && candidate.appId === directApp.appId) {
       return directApp;
     }
-    try {
-      const full = await gplay.app({ appId: candidate.appId, country, lang });
-      return normalizeAppDetail(full);
-    } catch {
-      return null;
-    }
+    const full = await getAppDetailCached(candidate.appId, { country: c, lang: l });
+    return normalizeAppDetail(full);
   });
 
-  let apps = enrichedApps.filter(Boolean);
+  // Preserve original Play Store rank order for ASO analysis BEFORE relevance re-sorting
+  const rawStoreOrderApps = enrichedApps.filter(Boolean);
+  let apps = [...rawStoreOrderApps];
 
-  // 4. Calculate Relevance Score for each app when a keyword was provided
+  // 4. Score relevance when searching by keyword
   if (qTerm) {
-    apps = apps.map(app => ({
+    apps = apps.map((app, idx) => ({
       ...app,
+      _playRank: idx + 1,
       _relevance: scoreAppRelevance(app, qTerm),
     }));
 
-    // Sort by relevance by default (sort === '1')
     if (sort === '1' || !sort) {
       apps.sort((a, b) => (b._relevance || 0) - (a._relevance || 0));
     }
   }
 
-  // 5. Apply User Filters (only if user explicitly specified filters)
+  // 5. Apply Filters
   if (category) {
     const selectedCat = gplay.category[category] || category;
     apps = apps.filter(a => a.genreId === selectedCat || (selectedCat === 'GAME' && a.genreId?.startsWith('GAME_')));
@@ -318,7 +320,7 @@ export async function searchAppsWithRelevance(options) {
     });
   }
 
-  // Sort overrides if user specifically chose rating or newest
+  // Sort overrides
   if (sort === '2') {
     apps.sort((a, b) => (b.score || 0) - (a.score || 0));
   } else if (sort === '3') {
@@ -327,24 +329,39 @@ export async function searchAppsWithRelevance(options) {
       const aDate = a.released ? new Date(a.released).getTime() : (a.updated ? new Date(a.updated).getTime() : 0);
       return bDate - aDate;
     });
+  } else if (sort === '4') {
+    apps.sort((a, b) => (b.estDailyVel || 0) - (a.estDailyVel || 0));
+  } else if (sort === '5') {
+    apps.sort((a, b) => (b.minInstalls || 0) - (a.minInstalls || 0));
   }
 
-  // 6. Fast ASO Keyword Insight Header for searched terms
+  // 6. Zero-duplicate-fetch ASO summary using already-fetched Top 10 store-order apps!
   let asoSummary = null;
-  if (asoPromise) {
-    const asoData = await asoPromise;
+  if (qTerm && rawStoreOrderApps.length) {
+    const asoData = await analyzeKeyword(qTerm, {
+      country: c,
+      lang: l,
+      preloadedApps: rawStoreOrderApps.slice(0, 10),
+    }).catch(() => null);
+
     if (asoData) {
       asoSummary = {
         term: qTerm,
-        country,
+        country: c,
         volumeScore: asoData.volume.score,
         volumeTier: asoData.volume.tier,
         monthlySearches: asoData.volume.searchesPerMonth,
         difficultyScore: asoData.difficulty.score,
         difficultyLabel: asoData.difficulty.label,
+        crackabilityScore: asoData.crackability?.score ?? 50,
+        crackabilityLabel: asoData.crackability?.label ?? '',
         opportunityScore: asoData.opportunity.score,
         opportunityLabel: asoData.opportunity.label,
         badgeClass: asoData.opportunity.badgeClass,
+        under100kCount: asoData.stats.under100kCount,
+        totalRanked: asoData.stats.totalRanked,
+        avgRating: asoData.stats.avgRating,
+        stale180Count: asoData.stats.stale180Count,
       };
     }
   }
@@ -352,17 +369,18 @@ export async function searchAppsWithRelevance(options) {
   const finalApps = apps.slice(0, fetchLimit);
   const result = {
     total: finalApps.length,
+    totalScanned: rawStoreOrderApps.length,
     apps: finalApps,
-    country,
-    lang,
+    country: c,
+    lang: l,
+    scope,
+    enriched: Boolean(releasedAfter || releasedBefore),
     asoSummary,
     q: qTerm,
+    cached: false,
+    elapsedMs: Date.now() - startedAt,
   };
 
-  searchCache.set(cacheKey, {
-    cachedAt: Date.now(),
-    data: result,
-  });
-
+  setBounded(searchCache, cacheKey, { cachedAt: Date.now(), data: result }, MAX_SEARCH_RESULT_CACHE);
   return result;
 }

@@ -1,5 +1,6 @@
 import gplay from 'google-play-scraper';
 import { classifyTitleMatch, extractMetadataKeywords, COUNTRY_NAMES } from './aso.js';
+import { getAppDetailCached, getSuggestCached, scrapeSearchIdsCached, mapLimit } from './cache.js';
 
 const ideaCache = new Map();
 const blueprintCache = new Map();
@@ -266,23 +267,6 @@ const PAIN_POINT_PATTERNS = [
   },
 ];
 
-async function mapLimit(items, limit, mapper) {
-  const results = new Array(items.length);
-  let cursor = 0;
-  async function worker() {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      try {
-        results[idx] = await mapper(items[idx], idx);
-      } catch {
-        results[idx] = null;
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
 function checkDeadNicheTrap(keyword) {
   const clean = String(keyword || '').trim();
   for (const item of DEAD_NICHE_PATTERNS) {
@@ -291,40 +275,6 @@ function checkDeadNicheTrap(keyword) {
     }
   }
   return { isTrap: false, reason: null };
-}
-
-async function fallbackSearchIds(term, { lang = 'en', country = 'us', num = 12 } = {}) {
-  const url = new URL('https://play.google.com/store/search');
-  url.searchParams.set('q', term);
-  url.searchParams.set('c', 'apps');
-  url.searchParams.set('hl', lang);
-  url.searchParams.set('gl', country);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'accept-language': `${lang}-${country.toUpperCase()},${lang};q=0.9,en;q=0.8`,
-      },
-    });
-    if (!response.ok) return [];
-
-    const html = await response.text();
-    const ids = [];
-    const seen = new Set();
-    const pattern = /\/store\/apps\/details\?id=([A-Za-z0-9._]+)/g;
-
-    for (const match of html.matchAll(pattern)) {
-      const appId = decodeURIComponent(match[1]);
-      if (seen.has(appId)) continue;
-      seen.add(appId);
-      ids.push(appId);
-      if (ids.length >= num) break;
-    }
-    return ids;
-  } catch {
-    return [];
-  }
 }
 
 async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 10 } = {}) {
@@ -340,7 +290,7 @@ async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 10
     }));
   }
 
-  const ids = await fallbackSearchIds(term, { lang, country, num });
+  const ids = await scrapeSearchIdsCached(term, { lang, country, num });
   return ids.map(appId => ({
     appId,
     url: `https://play.google.com/store/apps/details?id=${encodeURIComponent(appId)}`,
@@ -582,40 +532,37 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
 
   const trapInfo = checkDeadNicheTrap(cleanKeyword);
 
-  // Fetch autocomplete suggestions + Top 8 search results concurrently
+  // Fetch autocomplete suggestions + Top 8 search results concurrently (shared cache!)
   const [suggestions, candidates] = await Promise.all([
-    gplay.suggest({ term: cleanKeyword, country, lang }).catch(() => []),
+    getSuggestCached(cleanKeyword, { country, lang }),
     getSearchCandidates(cleanKeyword, { country, lang, num: 10 }),
   ]);
 
   const top8Candidates = (candidates || []).slice(0, 8);
-  const detailed = await mapLimit(top8Candidates, 4, async (cand) => {
-    try {
-      const full = await gplay.app({ appId: cand.appId, country, lang });
-      return {
-        appId: cand.appId,
-        title: full.title || cand.title || 'Unknown',
-        developer: full.developer || cand.developer || '—',
-        icon: full.icon || cand.icon || null,
-        score: full.score != null ? parseFloat(Number(full.score).toFixed(2)) : 0,
-        ratings: full.ratings || 0,
-        reviews: full.reviews || 0,
-        minInstalls: full.minInstalls || 0,
-        maxInstalls: full.maxInstalls || 0,
-        installs: full.installs || (full.minInstalls ? formatInstallsShort(full.minInstalls) : '—'),
-        free: full.free != null ? full.free : true,
-        offersIAP: Boolean(full.offersIAP),
-        adSupported: Boolean(full.adSupported),
-        released: full.released || null,
-        updated: full.updated || null,
-        genre: full.genre || null,
-        summary: full.summary || '',
-        description: full.description || '',
-        url: full.url || cand.url,
-      };
-    } catch {
-      return null;
-    }
+  const detailed = await mapLimit(top8Candidates, 6, async (cand) => {
+    const full = await getAppDetailCached(cand.appId, { country, lang });
+    if (!full) return null;
+    return {
+      appId: cand.appId,
+      title: full.title || cand.title || 'Unknown',
+      developer: full.developer || cand.developer || '—',
+      icon: full.icon || cand.icon || null,
+      score: full.score != null ? parseFloat(Number(full.score).toFixed(2)) : 0,
+      ratings: full.ratings || 0,
+      reviews: full.reviews || 0,
+      minInstalls: full.minInstalls || 0,
+      maxInstalls: full.maxInstalls || 0,
+      installs: full.installs || (full.minInstalls ? formatInstallsShort(full.minInstalls) : '—'),
+      free: full.free != null ? full.free : true,
+      offersIAP: Boolean(full.offersIAP),
+      adSupported: Boolean(full.adSupported),
+      released: full.released || null,
+      updated: full.updated || null,
+      genre: full.genre || null,
+      summary: full.summary || '',
+      description: full.description || '',
+      url: full.url || cand.url,
+    };
   });
 
   const validApps = detailed.filter(Boolean);
@@ -1092,10 +1039,9 @@ export async function expandSeedToCandidates(seed, { country = 'us', lang = 'en'
     `${cleanSeed} f`,
   ];
 
-  const suggestBatches = await mapLimit(probes, 4, async (probe) => {
-    const list = await gplay.suggest({ term: probe, country, lang }).catch(() => []);
-    return Array.isArray(list) ? list : [];
-  });
+  const suggestBatches = await mapLimit(probes, 6, (probe) =>
+    getSuggestCached(probe, { country, lang })
+  );
 
   const seen = new Set();
   const discovered = [];

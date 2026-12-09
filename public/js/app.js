@@ -28,18 +28,65 @@ function fmtDate(val) {
   return isNaN(d.getTime()) ? String(val) : d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
 }
 
+/* ── Shared History & CSV Export Helpers ────────────── */
+function getHistory(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function saveHistory(storageKey, val) {
+  const clean = String(val || '').trim();
+  if (!clean) return;
+  try {
+    const next = [clean, ...getHistory(storageKey).filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+    localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {}
+}
+function downloadCsv(filename, headers, rows) {
+  const escCell = (v) => {
+    const s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = [headers.map(escCell).join(','), ...rows.map(r => r.map(escCell).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function deriveNichePhrase(app) {
+  const raw = String(app?.title || '').split(/[-:|–—·(]/)[0].trim();
+  const words = raw.split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+  return words || app?.title || '';
+}
+
 /* ── Badges ─────────────────────────────────────────── */
 function makeBadges(app) {
   const b = [];
   if (app._isExactPackage || (app._relevance && app._relevance >= 3500)) {
     b.push(`<span class="badge" style="background:rgba(139,92,246,0.2);color:#c084fc;border:1px solid rgba(139,92,246,0.45);font-weight:700;">🎯 Top Match</span>`);
   }
-  if (app._isNew)       b.push(`<span class="badge badge-new">NEW</span>`);
+  if (app.estDailyVel && app.estDailyVel >= 5) {
+    b.push(`<span class="badge badge-vel" title="Estimated daily organic install velocity">🔥 ${fmtNum(app.estDailyVel)}/d</span>`);
+  }
+  if (app.ageDays != null && app.ageDays <= 90) {
+    b.push(`<span class="badge badge-new">${app.ageDays}d old</span>`);
+  } else if (app._isNew) {
+    b.push(`<span class="badge badge-new">NEW</span>`);
+  }
+  if (app._matchedSource) {
+    b.push(`<span class="badge badge-source" title="Discovered via ${escHtml(app._matchedSource)}">${escHtml(app._matchedSource)}</span>`);
+  }
   if (app.free != null) b.push(app.free ? `<span class="badge badge-green">Free</span>` : `<span class="badge badge-yellow">Paid ${app.priceText||''}</span>`);
   if (app.editorsChoice) b.push(`<span class="badge badge-blue">Editor's choice</span>`);
   if (app.offersIAP)     b.push(`<span class="badge badge-orange">IAP</span>`);
   if (app.adSupported)   b.push(`<span class="badge badge-gray">Ads</span>`);
-  if (app.contentRating) b.push(`<span class="badge badge-gray">${app.contentRating}</span>`);
   if (app.genre)         b.push(`<span class="badge badge-blue">${app.genre}</span>`);
   return b.join('');
 }
@@ -53,24 +100,30 @@ function iconEl(app) {
 /* ── App Card ───────────────────────────────────────── */
 function appCard(app, rank) {
   const relStr = app.released ? fmtDate(app.released) : (app.updated ? fmtDate(app.updated)+' *' : '—');
+  const nichePhrase = deriveNichePhrase(app);
+  const ctry = app._sourceCountry || document.getElementById('searchCountry')?.value || 'us';
   return `
-<div class="app-card" onclick="openDetail('${app.appId}')">
+<div class="app-card" onclick="openDetail('${escJs(app.appId)}')">
   <div class="card-top">
     <div>${iconEl(app)}</div>
     <div class="card-info">
-      <div class="card-title">${app.title||'Unknown'}</div>
-      <div class="card-dev">${app.developer||'—'}</div>
+      <div class="card-title">${escHtml(app.title||'Unknown')}</div>
+      <div class="card-dev">${escHtml(app.developer||'—')}</div>
       <div class="card-badges">${makeBadges(app)}</div>
     </div>
     ${rank != null ? `<div class="rank-badge">#${rank+1}</div>` : ''}
   </div>
   <div class="card-stats">
-    <div class="stat-box"><div class="stat-label">Installs</div><div class="stat-value green">${fmtInstalls(app.minInstalls)}</div></div>
+    <div class="stat-box"><div class="stat-label">Installs</div><div class="stat-value ${(app.minInstalls||0) <= 100000 ? 'green' : ''}">${fmtInstalls(app.minInstalls)}</div></div>
     <div class="stat-box"><div class="stat-label">Rating</div><div class="stat-value yellow">${fmtRating(app.score)}</div></div>
     <div class="stat-box"><div class="stat-label">Released</div><div class="stat-value">${relStr}</div></div>
     <div class="stat-box"><div class="stat-label">Updated</div><div class="stat-value">${fmtDate(app.updated)}</div></div>
   </div>
-  ${app.summary?`<div class="card-summary">${app.summary}</div>`:''}
+  ${app.summary?`<div class="card-summary">${escHtml(app.summary)}</div>`:''}
+  <div class="card-footer-actions" onclick="event.stopPropagation()">
+    <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(nichePhrase)}', '${escJs(ctry)}')" title="Validate this app's niche & mine competitor pain points">💡 Niche Blueprint</button>
+    <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(nichePhrase)}', '${escJs(ctry)}')" title="Run Keyword ASO analysis">📊 ASO</button>
+  </div>
 </div>`;
 }
 
@@ -168,6 +221,147 @@ function renderGrid(el, apps, showRank, meta, prependedHtml = '') {
 }
 
 /* ── Search ─────────────────────────────────────────── */
+const searchState = {
+  apps: [],
+  bannerHtml: '',
+  meta: '',
+  filterText: '',
+  quickFilter: 'all',
+  clientSort: 'default',
+  lastQuery: '',
+  lastCountry: 'us',
+};
+
+function renderSearchRecent() {
+  const row = document.getElementById('searchRecentRow');
+  if (!row) return;
+  const recent = getHistory('pe_recent_searches');
+  if (!recent.length) {
+    row.style.display = 'none';
+    return;
+  }
+  row.style.display = 'flex';
+  row.innerHTML = `<span class="preset-label">Recent:</span>` + recent.map(q =>
+    `<button type="button" class="chip" onclick="quickSearchApp('${escJs(q)}')">↺ ${escHtml(q)}</button>`
+  ).join('');
+}
+
+function updateSearchFilterBadge() {
+  const ids = [
+    'searchCategory', 'searchPrice', 'searchMinInstalls', 'searchMaxInstalls',
+    'searchMinRating', 'searchMinReviews', 'searchContent', 'searchReleasedAfter', 'searchReleasedBefore',
+  ];
+  let count = ids.filter(id => Boolean(document.getElementById(id)?.value)).length;
+  if (document.getElementById('searchAllCategories')?.checked) count++;
+  const badge = document.getElementById('searchActiveFilterCount');
+  if (badge) {
+    badge.textContent = String(count);
+    badge.style.display = count > 0 ? 'inline-block' : 'none';
+  }
+}
+
+function resetSearchFilters() {
+  ['searchCategory', 'searchPrice', 'searchMinInstalls', 'searchMaxInstalls',
+   'searchMinRating', 'searchMinReviews', 'searchContent', 'searchReleasedAfter', 'searchReleasedBefore'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const allCat = document.getElementById('searchAllCategories');
+  if (allCat) allCat.checked = false;
+  const sortEl = document.getElementById('searchSort');
+  if (sortEl) sortEl.value = '1';
+  updateSearchFilterBadge();
+}
+
+function getFilteredSearchApps() {
+  let list = [...searchState.apps];
+  const txt = searchState.filterText.trim().toLowerCase();
+  if (txt) {
+    list = list.filter(a =>
+      (a.title || '').toLowerCase().includes(txt) ||
+      (a.developer || '').toLowerCase().includes(txt) ||
+      (a.appId || '').toLowerCase().includes(txt) ||
+      (a.genre || '').toLowerCase().includes(txt)
+    );
+  }
+  if (searchState.quickFilter === 'indie') {
+    list = list.filter(a => (a.minInstalls || 0) <= 100000);
+  } else if (searchState.quickFilter === 'lowrated') {
+    list = list.filter(a => (a.score || 0) > 0 && a.score < 4.2);
+  } else if (searchState.quickFilter === 'free') {
+    list = list.filter(a => a.free === true);
+  }
+
+  if (searchState.clientSort === 'velocity') {
+    list.sort((a, b) => (b.estDailyVel || 0) - (a.estDailyVel || 0));
+  } else if (searchState.clientSort === 'installs') {
+    list.sort((a, b) => (b.minInstalls || 0) - (a.minInstalls || 0));
+  } else if (searchState.clientSort === 'rating') {
+    list.sort((a, b) => (b.score || 0) - (a.score || 0));
+  } else if (searchState.clientSort === 'newest') {
+    list.sort((a, b) => dateForSort(b) - dateForSort(a));
+  }
+  return list;
+}
+
+window.setSearchQuickFilter = function(mode) {
+  searchState.quickFilter = mode;
+  renderSearchResults();
+};
+
+window.onSearchClientSort = function(val) {
+  searchState.clientSort = val;
+  renderSearchResults();
+};
+
+window.onSearchClientText = function(val) {
+  searchState.filterText = val;
+  renderSearchResults();
+};
+
+window.exportSearchCsv = function() {
+  const apps = getFilteredSearchApps();
+  if (!apps.length) return;
+  downloadCsv(
+    `play-search-${(searchState.lastQuery || 'browse').replace(/[^a-z0-9]+/gi, '-')}.csv`,
+    ['Title', 'App ID', 'Developer', 'Genre', 'Installs', 'Rating', 'Est Velocity/Day', 'Released', 'Updated', 'Free', 'URL'],
+    apps.map(a => [a.title, a.appId, a.developer, a.genre, a.installs || a.minInstalls, a.score, a.estDailyVel || '', a.released || '', a.updated ? fmtDate(a.updated) : '', a.free, a.url])
+  );
+};
+
+function renderSearchResults() {
+  const out = document.getElementById('searchResults');
+  if (!out) return;
+  const filtered = getFilteredSearchApps();
+  const indieCount = searchState.apps.filter(a => (a.minInstalls || 0) <= 100000).length;
+  const lowRatedCount = searchState.apps.filter(a => (a.score || 0) > 0 && a.score < 4.2).length;
+
+  const toolbarHtml = searchState.apps.length ? `
+    <div class="results-toolbar">
+      <div class="results-toolbar-left">
+        <input type="text" class="toolbar-filter-input" placeholder="Filter loaded apps..."
+          value="${escHtml(searchState.filterText)}" oninput="onSearchClientText(this.value)" />
+        <button type="button" class="chip ${searchState.quickFilter === 'all' ? 'active-filter' : ''}" onclick="setSearchQuickFilter('all')">All (${searchState.apps.length})</button>
+        <button type="button" class="chip ${searchState.quickFilter === 'indie' ? 'active-filter' : ''}" onclick="setSearchQuickFilter('indie')">≤100K Indie (${indieCount})</button>
+        <button type="button" class="chip ${searchState.quickFilter === 'lowrated' ? 'active-filter' : ''}" onclick="setSearchQuickFilter('lowrated')">&lt;4.2★ Weak (${lowRatedCount})</button>
+        <button type="button" class="chip ${searchState.quickFilter === 'free' ? 'active-filter' : ''}" onclick="setSearchQuickFilter('free')">Free</button>
+      </div>
+      <div class="results-toolbar-right">
+        <select class="toolbar-select" onchange="onSearchClientSort(this.value)">
+          <option value="default" ${searchState.clientSort === 'default' ? 'selected' : ''}>Sort: Server Order</option>
+          <option value="velocity" ${searchState.clientSort === 'velocity' ? 'selected' : ''}>Sort: 🔥 Velocity/Day</option>
+          <option value="installs" ${searchState.clientSort === 'installs' ? 'selected' : ''}>Sort: Most Installed</option>
+          <option value="rating" ${searchState.clientSort === 'rating' ? 'selected' : ''}>Sort: Highest Rating</option>
+          <option value="newest" ${searchState.clientSort === 'newest' ? 'selected' : ''}>Sort: Newest Released</option>
+        </select>
+        <button type="button" class="chip" onclick="exportSearchCsv()">⬇ CSV</button>
+      </div>
+    </div>
+  ` : '';
+
+  renderGrid(out, filtered, false, searchState.meta, searchState.bannerHtml + toolbarHtml);
+}
+
 async function runSearch() {
   const btn = document.getElementById('searchBtn');
   const out = document.getElementById('searchResults');
@@ -180,7 +374,13 @@ async function runSearch() {
   const minInstalls    = document.getElementById('searchMinInstalls').value;
   const wantDate       = !!(releasedAfter || releasedBefore);
 
-  wantDate ? renderLoadingDate(out) : renderLoading(out);
+  if (q) {
+    saveHistory('pe_recent_searches', q);
+    renderSearchRecent();
+  }
+  updateSearchFilterBadge();
+
+  wantDate ? renderLoadingDate(out) : renderLoading(out, `Searching Play Store (${country.toUpperCase()}) with live ASO & velocity enrichment…`);
 
   const params = new URLSearchParams({
     q,
@@ -204,13 +404,13 @@ async function runSearch() {
     const data = await fetchJson(`${API}/api/search?${params}`);
 
     const parts = [];
-    if (q)            parts.push(`keyword: <span>"${q}"</span>`);
+    if (q)            parts.push(`keyword: <span>"${escHtml(q)}"</span>`);
     if (country)      parts.push(`country: <span>${country.toUpperCase()}</span>`);
-    if (data.scope === 'all-categories') parts.push('scope: <span>all categories</span>');
+    if (data.scope === 'all-categories') parts.push('scope: <span>12 categories</span>');
     if (wantDate)     parts.push(`released: <span>${releasedAfter||'…'} → ${releasedBefore||'now'}</span>`);
     if (minInstalls)  parts.push(`min installs: <span>${fmtInstalls(parseInt(minInstalls))}</span>`);
-    const note = data.enriched ? ` <span class="meta-note">(* = updated date used as proxy where released date unavailable)</span>` : '';
-    const meta = `<span>${data.total}</span> app${data.total!==1?'s':''} found${parts.length?' &nbsp;·&nbsp; '+parts.join(' &nbsp;·&nbsp; '):''}${note}`;
+    if (data.elapsedMs != null) parts.push(`${data.cached ? '⚡ cached' : (data.elapsedMs / 1000).toFixed(1) + 's'}`);
+    const meta = `<span>${data.total}</span> app${data.total!==1?'s':''} found${parts.length?' &nbsp;·&nbsp; '+parts.join(' &nbsp;·&nbsp; '):''}`;
 
     let bannerHtml = '';
     if (data.asoSummary && data.asoSummary.volumeScore != null) {
@@ -219,38 +419,59 @@ async function runSearch() {
       const sCountry = (s.country || country).toUpperCase();
       const volColor = s.volumeScore >= 60 ? '#10b981' : (s.volumeScore >= 35 ? '#f59e0b' : '#9ca3af');
       const diffColor = s.difficultyScore >= 60 ? '#ef4444' : (s.difficultyScore >= 35 ? '#f59e0b' : '#10b981');
+      const crkColor = (s.crackabilityScore ?? 50) >= 60 ? '#10b981' : ((s.crackabilityScore ?? 50) >= 35 ? '#f59e0b' : '#ef4444');
       bannerHtml = `
         <div class="search-aso-banner">
           <div class="search-aso-banner-left">
             <span class="aso-banner-icon">📊</span>
             <div>
-              <div class="aso-banner-title">ASO Intelligence for "<strong>${sTerm}</strong>" (${sCountry})</div>
-              <div class="aso-banner-sub">Search visibility score &amp; competitive index in ${sCountry}</div>
+              <div class="aso-banner-title">
+                ASO &amp; Niche Pulse for "<strong>${escHtml(sTerm)}</strong>" (${sCountry})
+                <span class="badge ${s.badgeClass || 'badge-gray'}" style="margin-left:6px">${escHtml(s.opportunityLabel || '')}</span>
+              </div>
+              <div class="aso-banner-sub">
+                ${s.under100kCount || 0}/${s.totalRanked || 10} Top apps ≤100K installs · Avg ${s.avgRating || '—'}★ · ${s.stale180Count || 0} stale (6m+)
+              </div>
             </div>
           </div>
           <div class="search-aso-banner-stats">
             <div class="aso-banner-stat">
-              <span class="stat-lbl">Search Volume</span>
-              <span class="stat-val" style="color:${volColor}">${s.volumeScore} <small>/100</small></span>
+              <span class="stat-lbl">Volume</span>
+              <span class="stat-val" style="color:${volColor}">${s.volumeScore}</span>
             </div>
             <div class="aso-banner-sep"></div>
             <div class="aso-banner-stat">
-              <span class="stat-lbl">Competition</span>
-              <span class="stat-val" style="color:${diffColor}">${s.difficultyScore} <small>/100</small></span>
+              <span class="stat-lbl">Difficulty</span>
+              <span class="stat-val" style="color:${diffColor}">${s.difficultyScore}</span>
+            </div>
+            <div class="aso-banner-sep"></div>
+            <div class="aso-banner-stat">
+              <span class="stat-lbl">Crackable</span>
+              <span class="stat-val" style="color:${crkColor}">${s.crackabilityScore ?? '—'}</span>
             </div>
             <div class="aso-banner-sep"></div>
             <div class="aso-banner-stat">
               <span class="stat-lbl">Opportunity</span>
-              <span class="stat-val" style="color:var(--accent)">${s.opportunityScore} <small>/100</small></span>
+              <span class="stat-val" style="color:var(--accent)">${s.opportunityScore}</span>
             </div>
             <div class="aso-banner-sep"></div>
-            <button class="btn-sm btn-outline" onclick="quickAnalyzeKeyword('${s.term.replace(/'/g, "\\'")}', '${s.country}')" style="margin-left:6px;font-size:12px;padding:6px 12px;">Deep ASO Analysis ↗</button>
+            <button type="button" class="btn-accent" onclick="openIdeaBlueprint('${escJs(sTerm)}', '${escJs(s.country || country)}')" style="flex:0 0 auto;font-size:11.5px;padding:6px 11px;">🛠 Blueprint</button>
+            <button type="button" class="btn-outline" onclick="quickAnalyzeKeyword('${escJs(sTerm)}', '${escJs(s.country || country)}')" style="flex:0 0 auto;font-size:11.5px;padding:6px 11px;">Deep ASO ↗</button>
           </div>
         </div>
       `;
     }
 
-    renderGrid(out, data.apps, false, meta, bannerHtml);
+    searchState.apps = data.apps || [];
+    searchState.bannerHtml = bannerHtml;
+    searchState.meta = meta;
+    searchState.filterText = '';
+    searchState.quickFilter = 'all';
+    searchState.clientSort = 'default';
+    searchState.lastQuery = q;
+    searchState.lastCountry = country;
+
+    renderSearchResults();
   } catch(e) {
     renderError(out, e.message);
   }
@@ -258,33 +479,29 @@ async function runSearch() {
 }
 
 window.quickSearchApp = function(term, country) {
+  switchTab('search');
   const qInput = document.getElementById('searchQuery');
   if (qInput) qInput.value = term;
   if (country && document.getElementById('searchCountry')) {
     document.getElementById('searchCountry').value = country;
   }
-  const minInstallsEl = document.getElementById('searchMinInstalls');
-  if (minInstallsEl) minInstallsEl.value = '';
-  const relAfterEl = document.getElementById('searchReleasedAfter');
-  if (relAfterEl) relAfterEl.value = '';
-  const relBeforeEl = document.getElementById('searchReleasedBefore');
-  if (relBeforeEl) relBeforeEl.value = '';
-
-  const searchTabBtn = document.querySelector('.nav-tab[data-tab="search"]');
-  if (searchTabBtn && !searchTabBtn.classList.contains('active')) {
-    searchTabBtn.click();
-  }
+  resetSearchFilters();
   runSearch();
 };
 
-/* ── Trending discovery ────────────────────────────── */
+/* ── Trending discovery (Fast Live Chunked Streaming) ── */
 const trendingState = {
+  presets: [],
+  selectedFocus: 'utilities',
   apps: [],
   previousIds: new Set(),
   autoTimer: null,
-  logTimer: null,
-  progressTimer: null,
-  sourceCounts: { categories: 0, keywords: 0, countries: 0 },
+  scanning: false,
+  scanToken: 0,
+  scannedSources: 0,
+  totalSources: 0,
+  filterText: '',
+  genreFilter: '',
 };
 
 function installsForSort(app) {
@@ -298,14 +515,17 @@ function dateForSort(app) {
 
 function sortTrendingApps(apps, mode) {
   return [...apps].sort((a, b) => {
-    if (mode === 'rating') return (b.score || 0) - (a.score || 0) || dateForSort(b) - dateForSort(a);
+    if (mode === 'velocity') return (b.estDailyVel || 0) - (a.estDailyVel || 0) || installsForSort(b) - installsForSort(a);
+    if (mode === 'rating') return (b.score || 0) - (a.score || 0) || (b.breakoutScore || 0) - (a.breakoutScore || 0);
     if (mode === 'installs') return installsForSort(b) - installsForSort(a) || dateForSort(b) - dateForSort(a);
-    return dateForSort(b) - dateForSort(a) || (b.score || 0) - (a.score || 0);
+    if (mode === 'newest') return dateForSort(b) - dateForSort(a) || (b.estDailyVel || 0) - (a.estDailyVel || 0);
+    return (b.breakoutScore || 0) - (a.breakoutScore || 0) || dateForSort(b) - dateForSort(a);
   });
 }
 
-function setTrendingStatus(message, active=false) {
+function setTrendingStatus(message, active = false) {
   const status = document.getElementById('trendingStatus');
+  if (!status) return;
   status.classList.toggle('active', active);
   status.querySelector('span').textContent = message;
 }
@@ -318,181 +538,278 @@ function setTrendingProgress(percent) {
   bar.setAttribute('aria-valuenow', String(value));
 }
 
-function selectedTrendingScope(counts) {
-  const value = document.getElementById('trendingCountry').value;
-  const selected = document.getElementById('trendingCountry').selectedOptions[0]?.textContent || 'No country filter';
-  const countryCount = value === 'worldwide' ? counts.countries : 1;
-  return {
-    countryCount,
-    label: value === 'worldwide' ? `Worldwide (${counts.countries} countries)` : selected,
-    scans: countryCount * (counts.categories + counts.keywords),
-  };
-}
-
 function appendTrendingLog(message) {
   const log = document.getElementById('trendingLog');
+  if (!log) return;
   const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  log.insertAdjacentHTML('beforeend', `<div class="log-line"><span>${time}</span>${message}</div>`);
+  log.insertAdjacentHTML('beforeend', `<div class="log-line"><span>${time}</span>${escHtml(message)}</div>`);
   log.scrollTop = log.scrollHeight;
 }
 
 function clearTrendingLog() {
-  document.getElementById('trendingLog').innerHTML = '';
+  const log = document.getElementById('trendingLog');
+  if (log) log.innerHTML = '';
 }
 
-function stopTrendingLogTicker() {
-  if (trendingState.logTimer) {
-    clearInterval(trendingState.logTimer);
-    trendingState.logTimer = null;
-  }
-  if (trendingState.progressTimer) {
-    clearInterval(trendingState.progressTimer);
-    trendingState.progressTimer = null;
-  }
+async function loadTrendingPresets() {
+  const grid = document.getElementById('trendingPresetGrid');
+  if (!grid) return;
+  try {
+    const data = await fetchJson(`${API}/api/trending/presets`);
+    trendingState.presets = [
+      ...(data.presets || []),
+      { id: 'custom', name: 'Custom Keywords', icon: '🎯', description: 'Hunt breakout apps in your own comma-separated keywords', categoriesCount: 0, keywordsCount: 0 },
+    ];
+    renderTrendingPresets();
+  } catch (_) {}
 }
 
-function startTrendingLogTicker(counts) {
-  stopTrendingLogTicker();
-  clearTrendingLog();
-  setTrendingProgress(0);
-
-  const scope = selectedTrendingScope(counts);
-  const perSource = document.getElementById('trendingMaxResults').value || '5';
-  const days = document.getElementById('trendingDaysBack').value || '30';
-  const minRating = document.getElementById('trendingMinRating').value || '0';
-  const minInstalls = document.getElementById('trendingMinInstalls').value || '0';
-  const phases = [
-    { pct: 5, msg: `Preparing ${scope.label} discovery run.` },
-    { pct: 12, msg: `Sources selected: ${counts.categories} categories + ${counts.keywords} keywords.` },
-    { pct: 20, msg: `Queue size: ${scope.scans.toLocaleString()} searches, up to ${perSource} results from each source.` },
-    { pct: 34, msg: 'Searching category charts for currently visible apps.' },
-    { pct: 48, msg: 'Searching keyword results sorted by newest apps.' },
-    { pct: 60, msg: 'Ignoring failed sources and keeping successful batches.' },
-    { pct: 70, msg: 'Removing duplicate package IDs found from multiple sources.' },
-    { pct: 82, msg: 'Fetching full app pages to read release dates and install ranges.' },
-    { pct: 90, msg: `Applying filters: released within ${days} days, rating ${minRating}+, installs ${minInstalls}+. ` },
-    { pct: 94, msg: 'Sorting by trend score and newest release date, then updating cache.' },
-  ];
-  let index = 0;
-  let elapsed = 0;
-
-  const nextPhase = () => {
-    const phase = phases[Math.min(index, phases.length - 1)];
-    setTrendingProgress(phase.pct);
-    appendTrendingLog(phase.msg);
-    index++;
-  };
-
-  nextPhase();
-  trendingState.logTimer = setInterval(() => {
-    if (index < phases.length) nextPhase();
-  }, 1800);
-  trendingState.progressTimer = setInterval(() => {
-    elapsed += 5;
-    if (index >= phases.length) {
-      appendTrendingLog(`Still working... Google Play detail pages can be slow. Elapsed: ${elapsed}s.`);
-    }
-  }, 5000);
+function renderTrendingPresets() {
+  const grid = document.getElementById('trendingPresetGrid');
+  if (!grid) return;
+  grid.innerHTML = trendingState.presets.map(p => `
+    <button type="button" class="pack-card ${p.id === trendingState.selectedFocus ? 'selected' : ''}"
+      onclick="selectTrendingFocus('${escJs(p.id)}')" title="${escHtml(p.description)}">
+      <div class="pack-card-top">
+        <span>${p.icon || '↯'} ${escHtml(p.name)}</span>
+      </div>
+      <div class="pack-card-desc">${escHtml(p.description)}</div>
+    </button>
+  `).join('');
+  const customRow = document.getElementById('trendingCustomRow');
+  if (customRow) customRow.style.display = trendingState.selectedFocus === 'custom' ? 'block' : 'none';
 }
 
-async function loadTrendingSources() {
-  if (trendingState.sourceCounts.categories && trendingState.sourceCounts.keywords && trendingState.sourceCounts.countries) {
-    return trendingState.sourceCounts;
-  }
+window.selectTrendingFocus = function(focusId) {
+  trendingState.selectedFocus = focusId;
+  renderTrendingPresets();
+};
 
-  const data = await fetchJson(`${API}/api/trending-categories`);
-  trendingState.sourceCounts = {
-    categories: Array.isArray(data.categories) ? data.categories.length : 0,
-    keywords: Array.isArray(data.keywords) ? data.keywords.length : 0,
-    countries: Array.isArray(data.countries) ? data.countries.length : 0,
-  };
-  return trendingState.sourceCounts;
-}
+window.onTrendingClientFilter = function(val) {
+  trendingState.filterText = val;
+  renderTrendingGrid();
+};
+
+window.onTrendingGenreFilter = function(val) {
+  trendingState.genreFilter = val;
+  renderTrendingGrid();
+};
+
+window.exportTrendingCsv = function() {
+  const sortMode = document.getElementById('trendingSort')?.value || 'breakout';
+  const apps = sortTrendingApps(trendingState.apps, sortMode);
+  if (!apps.length) return;
+  downloadCsv(
+    `play-trending-${trendingState.selectedFocus}.csv`,
+    ['Title', 'App ID', 'Developer', 'Genre', 'Installs', 'Velocity/Day', 'Age (Days)', 'Rating', 'Released', 'Discovered Via', 'URL'],
+    apps.map(a => [a.title, a.appId, a.developer, a.genre, a.installs || a.minInstalls, a.estDailyVel || '', a.ageDays || '', a.score || '', a.released || '', a._matchedSource || '', a.url])
+  );
+};
 
 function renderTrendingGrid() {
   const out = document.getElementById('trendingResults');
-  const sortMode = document.getElementById('trendingSort').value;
-  const apps = sortTrendingApps(trendingState.apps, sortMode);
-  const days = document.getElementById('trendingDaysBack').value || '30';
+  if (!out) return;
+  const sortMode = document.getElementById('trendingSort')?.value || 'breakout';
+  const all = sortTrendingApps(trendingState.apps, sortMode);
 
-  if (!apps.length) {
+  if (!all.length) {
+    if (trendingState.scanning) return;
     out.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">↯</div>
-        <p>No trending apps matched these filters.</p>
-        <p class="empty-sub">Try a wider release window, lower min rating, or lower min installs.</p>
+        <p>No breakout apps matched these filters.</p>
+        <p class="empty-sub">Tip: Try setting <strong>Released within</strong> to <strong>180 days</strong> or <strong>Any</strong>, or lowering Min Installs to <strong>Any / 500+</strong>.</p>
       </div>`;
     return;
   }
 
-  const meta = `Found <span>${apps.length}</span> unique apps released in the last <span>${days}</span> days`;
-  renderGrid(out, apps, false, meta);
+  const genres = [...new Set(all.map(a => a.genre).filter(Boolean))].sort();
+  let filtered = all;
+  const txt = trendingState.filterText.trim().toLowerCase();
+  if (txt) {
+    filtered = filtered.filter(a =>
+      (a.title || '').toLowerCase().includes(txt) ||
+      (a.developer || '').toLowerCase().includes(txt) ||
+      (a._matchedSource || '').toLowerCase().includes(txt)
+    );
+  }
+  if (trendingState.genreFilter) {
+    filtered = filtered.filter(a => a.genre === trendingState.genreFilter);
+  }
+
+  const velocities = all.map(a => a.estDailyVel || 0).filter(v => v > 0);
+  const fastest = velocities.length ? Math.max(...velocities) : 0;
+  const avgRating = all.filter(a => a.score > 0).length
+    ? (all.filter(a => a.score > 0).reduce((s, a) => s + a.score, 0) / all.filter(a => a.score > 0).length).toFixed(2)
+    : '—';
+  const indieHits = all.filter(a => (a.minInstalls || 0) <= 100000).length;
+
+  const kpiHtml = `
+    <div class="idea-summary-strip">
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Breakout Apps Found</div>
+        <div class="idea-sum-val green">${all.length}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Sources Scanned</div>
+        <div class="idea-sum-val">${trendingState.scannedSources} / ${trendingState.totalSources || trendingState.scannedSources}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Fastest Velocity</div>
+        <div class="idea-sum-val green">${fastest ? fmtNum(fastest) + '/d' : '—'}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Indie Apps (≤100K)</div>
+        <div class="idea-sum-val blue">${indieHits}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Avg Rating</div>
+        <div class="idea-sum-val">${avgRating}★</div>
+      </div>
+    </div>
+    <div class="results-toolbar">
+      <div class="results-toolbar-left">
+        <input type="text" class="toolbar-filter-input" placeholder="Filter apps or source..."
+          value="${escHtml(trendingState.filterText)}" oninput="onTrendingClientFilter(this.value)" />
+        <select class="toolbar-select" onchange="onTrendingGenreFilter(this.value)">
+          <option value="">All Genres (${genres.length})</option>
+          ${genres.map(g => `<option value="${escHtml(g)}" ${trendingState.genreFilter === g ? 'selected' : ''}>${escHtml(g)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="results-toolbar-right">
+        <button type="button" class="chip" onclick="exportTrendingCsv()">⬇ Export CSV</button>
+      </div>
+    </div>
+  `;
+
+  const days = document.getElementById('trendingDaysBack')?.value || '90';
+  const daysLabel = days === '0' ? 'any release date' : `last <span>${days}</span> days`;
+  const meta = `Showing <span>${filtered.length}</span> of <span>${all.length}</span> unique breakout apps (${daysLabel})`;
+  renderGrid(out, filtered, false, meta, kpiHtml);
 }
 
-function trendingParams() {
-  return new URLSearchParams({
-    daysBack: document.getElementById('trendingDaysBack').value || '30',
-    minRating: document.getElementById('trendingMinRating').value || '0',
-    minInstalls: document.getElementById('trendingMinInstalls').value || '0',
-    maxResults: document.getElementById('trendingMaxResults').value || '5',
-    country: document.getElementById('trendingCountry').value,
-    lang: document.getElementById('globalLang').value || 'en',
-  });
-}
-
-async function refreshTrendingCacheStatus() {
-  try {
-    const data = await fetchJson(`${API}/api/trending-cache-status?${trendingParams()}`);
-    if (!data.cachedAt) {
-      const counts = await loadTrendingSources();
-      const scope = selectedTrendingScope(counts);
-      setTrendingStatus(`Ready to scan ${scope.label}: ${counts.categories} categories + ${counts.keywords} keywords.`);
-      setTrendingProgress(0);
-      return;
-    }
-
-    const minutesAgo = Math.max(0, Math.round((Date.now() - new Date(data.cachedAt).getTime()) / 60000));
-    setTrendingStatus(`Last scanned ${minutesAgo} minute${minutesAgo===1?'':'s'} ago · ${data.totalApps} apps cached`);
-    setTrendingProgress(100);
-  } catch(_) {}
+function stopTrendingScan() {
+  trendingState.scanToken++;
+  trendingState.scanning = false;
+  const btn = document.getElementById('trendingBtn');
+  const stopBtn = document.getElementById('trendingStopBtn');
+  if (btn) btn.disabled = false;
+  if (stopBtn) stopBtn.style.display = 'none';
+  setTrendingStatus(`Scan stopped. Showing ${trendingState.apps.length} breakout apps found so far.`, false);
+  appendTrendingLog('Scan stopped by user.');
+  renderTrendingGrid();
 }
 
 async function runTrendingDiscovery({ auto = false } = {}) {
   const btn = document.getElementById('trendingBtn');
+  const stopBtn = document.getElementById('trendingStopBtn');
   const out = document.getElementById('trendingResults');
-  btn.disabled = true;
+
+  const focus = trendingState.selectedFocus || 'utilities';
+  const customKeywords = document.getElementById('trendingCustomKeywords')?.value?.trim() || '';
+  if (focus === 'custom' && !customKeywords) {
+    renderError(out, 'Enter at least one custom keyword (comma-separated) before scanning.');
+    return;
+  }
+
+  const token = ++trendingState.scanToken;
+  trendingState.scanning = true;
+  const priorIds = new Set(trendingState.apps.map(a => a.appId));
+  trendingState.previousIds = priorIds;
+  trendingState.apps = [];
+  trendingState.scannedSources = 0;
+  trendingState.filterText = '';
+  trendingState.genreFilter = '';
+
+  if (btn) btn.disabled = true;
+  if (stopBtn) stopBtn.style.display = 'inline-block';
+  clearTrendingLog();
+  setTrendingProgress(4);
+
+  const depth = document.getElementById('trendingDepth')?.value || 'quick';
+  const country = document.getElementById('trendingCountry')?.value || 'us';
+  const daysBack = document.getElementById('trendingDaysBack')?.value || '90';
+  const minRating = document.getElementById('trendingMinRating')?.value || '0';
+  const minInstalls = document.getElementById('trendingMinInstalls')?.value || '500';
+  const maxResults = document.getElementById('trendingMaxResults')?.value || '8';
+  const lang = document.getElementById('globalLang')?.value || 'en';
 
   try {
-    const counts = await loadTrendingSources();
-    const scope = selectedTrendingScope(counts);
-    const scanMsg = `Scanning Play Store ${scope.label}: ${counts.categories} categories and ${counts.keywords} keywords...`;
-    setTrendingStatus(scanMsg, true);
-    startTrendingLogTicker(counts);
-    renderLoading(out, scanMsg);
+    setTrendingStatus('Building live scan plan...', true);
+    const planParams = new URLSearchParams({ focus, depth, country, customKeywords });
+    const plan = await fetchJson(`${API}/api/trending/plan?${planParams}`);
+    if (trendingState.scanToken !== token) return;
 
-    const data = await fetchJson(`${API}/api/trending-discovery?${trendingParams()}`);
-    stopTrendingLogTicker();
+    const sources = plan.sources || [];
+    trendingState.totalSources = sources.length;
+    appendTrendingLog(`Plan ready: ${sources.length} sources across ${plan.countries.join(', ').toUpperCase()} (${depth} mode).`);
+    renderLoading(out, `Streaming live breakout scan across ${sources.length} Play Store sources...`);
+
+    const seenAppIds = new Set();
+    const seenResultIds = new Set();
+    const chunkSize = 4;
+
+    for (let i = 0; i < sources.length; i += chunkSize) {
+      if (trendingState.scanToken !== token) return;
+      const chunk = sources.slice(i, i + chunkSize);
+      setTrendingStatus(`Scanning batch ${Math.floor(i / chunkSize) + 1}/${Math.ceil(sources.length / chunkSize)} (${trendingState.scannedSources}/${sources.length} sources)...`, true);
+
+      const batchData = await fetchJson(`${API}/api/trending/batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sources: chunk,
+          daysBack: parseInt(daysBack, 10) || 0,
+          minRating: parseFloat(minRating) || 0,
+          minInstalls: parseInt(minInstalls, 10) || 0,
+          maxResults: parseInt(maxResults, 10) || 8,
+          lang,
+          seenAppIds: [...seenAppIds],
+        }),
+      });
+      if (trendingState.scanToken !== token) return;
+
+      trendingState.scannedSources = Math.min(sources.length, i + chunk.length);
+      for (const id of (batchData.seenIdsAdded || [])) seenAppIds.add(id);
+
+      let addedThisBatch = 0;
+      for (const app of (batchData.apps || [])) {
+        if (!app?.appId || seenResultIds.has(app.appId)) continue;
+        seenResultIds.add(app.appId);
+        trendingState.apps.push({
+          ...app,
+          _isNew: auto && priorIds.size > 0 && !priorIds.has(app.appId),
+        });
+        addedThisBatch++;
+      }
+
+      const logSummary = (batchData.sourceLogs || [])
+        .map(l => `${l.label} (${l.newCandidates} new)`)
+        .join(' · ');
+      appendTrendingLog(`${logSummary} → +${addedThisBatch} matched`);
+
+      const pct = Math.round((trendingState.scannedSources / Math.max(sources.length, 1)) * 100);
+      setTrendingProgress(pct);
+      if (trendingState.apps.length) {
+        renderTrendingGrid();
+      }
+    }
+
+    trendingState.scanning = false;
     setTrendingProgress(100);
-    const priorIds = new Set(trendingState.apps.map(app => app.appId));
-    trendingState.previousIds = priorIds;
-    trendingState.apps = (data.apps || []).map(app => ({
-      ...app,
-      _isNew: auto && priorIds.size > 0 && !priorIds.has(app.appId),
-    }));
-
-    const days = document.getElementById('trendingDaysBack').value || '30';
-    setTrendingStatus(`Found ${data.total || 0} unique apps released in the last ${days} days`);
-    appendTrendingLog(`Complete: found ${(data.total || 0).toLocaleString()} matching apps from ${(data.sources?.scans || scope.scans).toLocaleString()} source searches.`);
+    setTrendingStatus(`Complete! Found ${trendingState.apps.length} breakout apps across ${sources.length} sources.`, false);
+    appendTrendingLog(`Done: ${trendingState.apps.length} unique breakout apps matched your filters.`);
     renderTrendingGrid();
-  } catch(e) {
-    stopTrendingLogTicker();
+  } catch (e) {
+    trendingState.scanning = false;
     setTrendingProgress(0);
-    setTrendingStatus('Discovery failed. Adjust filters and try again.');
+    setTrendingStatus('Discovery failed. Adjust filters and try again.', false);
     appendTrendingLog(`Error: ${e.message}`);
     renderError(out, e.message);
   }
 
-  btn.disabled = false;
+  if (btn) btn.disabled = false;
+  if (stopBtn) stopBtn.style.display = 'none';
 }
 
 function updateTrendingAutoRefresh() {
@@ -501,23 +818,26 @@ function updateTrendingAutoRefresh() {
     trendingState.autoTimer = null;
   }
 
-  const enabled = document.getElementById('trendingAutoRefresh').checked;
+  const enabled = document.getElementById('trendingAutoRefresh')?.checked;
   if (!enabled) return;
 
-  const minutes = Math.max(parseInt(document.getElementById('trendingRefreshMinutes').value, 10) || 60, 5);
+  const minutes = Math.max(parseInt(document.getElementById('trendingRefreshMinutes')?.value, 10) || 60, 5);
   trendingState.autoTimer = setInterval(() => runTrendingDiscovery({ auto: true }), minutes * 60 * 1000);
 }
 
 /* ── Quick discover ─────────────────────────────────── */
 function quickDiscover(days, category) {
-  const now=new Date(), past=new Date();
-  past.setDate(now.getDate()-days);
+  switchTab('search');
+  const now = new Date(), past = new Date();
+  past.setDate(now.getDate() - days);
   document.getElementById('searchReleasedAfter').value  = past.toISOString().split('T')[0];
   document.getElementById('searchReleasedBefore').value = now.toISOString().split('T')[0];
   document.getElementById('searchQuery').value          = '';
   document.getElementById('searchCategory').value       = category;
-  document.getElementById('searchMinInstalls').value    = '1000';
+  document.getElementById('searchMinInstalls').value    = '500';
   document.getElementById('searchNum').value            = '20';
+  document.getElementById('searchAllCategories').checked = !category;
+  updateSearchFilterBadge();
   runSearch();
 }
 
@@ -565,6 +885,7 @@ function quickDev(id){ document.getElementById('devId').value=id; runDev(id); }
 /* ── Modal ──────────────────────────────────────────── */
 async function openDetail(appId) {
   const overlay=document.getElementById('modalOverlay'), body=document.getElementById('modalBody');
+  overlay.querySelector('.modal')?.classList.remove('modal-wide');
   overlay.classList.add('open');
   body.innerHTML=`<div class="loading-state"><div class="spinner"></div><span>Loading…</span></div>`;
   try {
@@ -608,10 +929,12 @@ function setDatePreset(days) {
   const now=new Date(), past=new Date(); past.setDate(now.getDate()-days);
   document.getElementById('searchReleasedAfter').value  = past.toISOString().split('T')[0];
   document.getElementById('searchReleasedBefore').value = now.toISOString().split('T')[0];
+  updateSearchFilterBadge();
 }
 function clearDates() {
   document.getElementById('searchReleasedAfter').value='';
   document.getElementById('searchReleasedBefore').value='';
+  updateSearchFilterBadge();
 }
 
 /* ── Tabs ───────────────────────────────────────────── */
@@ -682,13 +1005,50 @@ function pickSuggest(val) {
 /* ── Keyword ASO & Volume Intelligence ─────────────── */
 let keywordSuggestTimer = null;
 let keywordSuggestActive = -1;
+let lastAsoReport = null;
+let asoMode = 'single';
+
+window.setAsoMode = function(mode) {
+  asoMode = mode === 'compare' ? 'compare' : 'single';
+  document.querySelectorAll('[data-aso-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.asoMode === asoMode);
+  });
+  const singleEl = document.getElementById('asoSingleControls');
+  const compEl = document.getElementById('asoCompareControls');
+  if (singleEl) singleEl.style.display = asoMode === 'single' ? 'block' : 'none';
+  if (compEl) compEl.style.display = asoMode === 'compare' ? 'block' : 'none';
+};
+
+function renderAsoRecent() {
+  const row = document.getElementById('asoRecentRow');
+  if (!row) return;
+  const recent = getHistory('pe_recent_aso');
+  if (!recent.length) {
+    row.style.display = 'none';
+    return;
+  }
+  row.style.display = 'flex';
+  row.innerHTML = `<span class="preset-label">Recent ASO:</span>` + recent.map(k =>
+    `<button type="button" class="chip" onclick="quickAnalyzeKeyword('${escJs(k)}')">↺ ${escHtml(k)}</button>`
+  ).join('');
+}
 
 function quickAnalyzeKeyword(kw, country) {
+  closeModal();
   switchTab('keywords');
+  setAsoMode('single');
   if (kw) document.getElementById('keywordInput').value = kw;
   if (country) document.getElementById('keywordCountry').value = country;
   runKeywordAnalysis();
 }
+
+window.quickCompareKeywords = function(csv) {
+  switchTab('keywords');
+  setAsoMode('compare');
+  const inp = document.getElementById('keywordCompareInput');
+  if (inp) inp.value = csv;
+  runKeywordCompare();
+};
 
 async function fetchKeywordSuggestions(q) {
   if (!q || q.length < 2) { closeKeywordSuggest(); return; }
@@ -720,6 +1080,100 @@ function pickKeywordSuggest(val) {
   runKeywordAnalysis();
 }
 
+window.exportAsoCsv = function() {
+  if (!lastAsoReport || !lastAsoReport.rankedApps?.length) return;
+  const r = lastAsoReport;
+  downloadCsv(
+    `aso-${r.keyword.replace(/[^a-z0-9]+/gi, '-')}-${r.country}.csv`,
+    ['Rank', 'Title', 'App ID', 'Developer', 'Title Match', 'Installs', 'Rating', 'Est Velocity/Day', 'Updated', 'Released'],
+    r.rankedApps.map(a => [a.rank, a.title, a.appId, a.developer, a.matchType, a.installsText, a.score, a.estDailyVel || '', a.updated || '', a.released || ''])
+  );
+};
+
+async function runKeywordCompare() {
+  const btn = document.getElementById('keywordCompareBtn');
+  const out = document.getElementById('keywordResults');
+  const raw = (document.getElementById('keywordCompareInput')?.value || '').trim();
+  const country = document.getElementById('keywordCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+
+  if (!raw) {
+    renderError(out, 'Enter 2–6 comma-separated keywords to compare side-by-side.');
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  out.innerHTML = `<div class="loading-state"><div class="spinner"></div><span>Comparing keywords side-by-side in ${country.toUpperCase()}...</span></div>`;
+
+  try {
+    const data = await fetchJson(`${API}/api/keyword-compare?q=${encodeURIComponent(raw)}&country=${country}&lang=${lang}`);
+    renderKeywordCompareReport(out, data);
+  } catch (err) {
+    renderError(out, err.message || 'Keyword comparison failed');
+  }
+  if (btn) btn.disabled = false;
+}
+
+function renderKeywordCompareReport(el, data) {
+  const items = data.items || [];
+  const flag = data.countryInfo?.flag || '🌐';
+  const cName = data.countryInfo?.name || (data.country || 'us').toUpperCase();
+
+  if (!items.length) {
+    renderError(el, 'No keywords returned from comparison.');
+    return;
+  }
+
+  const rows = items.map((item, idx) => `
+    <tr>
+      <td class="comp-rank">#${idx + 1}</td>
+      <td>
+        <div style="font-weight:600;color:var(--text);cursor:pointer" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">${escHtml(item.keyword)}</div>
+        <div style="font-size:11px;color:var(--text3)">#1: ${escHtml(item.topApp?.title || '—')} (${escHtml(item.topApp?.installsText || '—')})</div>
+      </td>
+      <td><span class="badge ${item.badgeClass}">${escHtml(item.opportunityLabel)} (${item.opportunityScore})</span></td>
+      <td style="font-family:var(--mono);font-weight:600;color:${item.volumeScore >= 60 ? 'var(--accent)' : 'var(--yellow)'}">${item.volumeScore} <small style="color:var(--text3)">(${escHtml(item.searchesPerMonth)})</small></td>
+      <td style="font-family:var(--mono);font-weight:600;color:${item.difficultyScore >= 60 ? 'var(--red)' : 'var(--accent)'}">${item.difficultyScore}</td>
+      <td style="font-family:var(--mono);font-weight:600;color:${item.crackabilityScore >= 60 ? 'var(--accent)' : (item.crackabilityScore >= 35 ? 'var(--yellow)' : 'var(--red)')}">${item.crackabilityScore}</td>
+      <td style="font-family:var(--mono)">${item.under100kCount}/${item.totalRanked}</td>
+      <td style="font-family:var(--mono);color:var(--yellow)">${item.avgRating}★</td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">📊 Deep</button>
+          <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(item.keyword)}', '${escJs(data.country)}')">🛠 Plan</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  el.innerHTML = `
+    <div class="compare-table-panel">
+      <div class="aso-panel-header">
+        <div class="aso-panel-title">⚖️ Side-by-Side Keyword Comparison · ${flag} ${escHtml(cName)}</div>
+        <span class="aso-panel-sub">Sorted by Opportunity Score · ${items.length} keywords</span>
+      </div>
+      <div class="competitor-table-wrap">
+        <table class="competitor-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Keyword</th>
+              <th>Opportunity</th>
+              <th>Volume</th>
+              <th>Difficulty</th>
+              <th>Crackable</th>
+              <th>≤100K Top10</th>
+              <th>Avg Rating</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 async function runKeywordAnalysis(customKw, customCountry) {
   const btn = document.getElementById('keywordAnalyzeBtn');
   const out = document.getElementById('keywordResults');
@@ -732,16 +1186,20 @@ async function runKeywordAnalysis(customKw, customCountry) {
     return;
   }
 
+  saveHistory('pe_recent_aso', kw);
+  renderAsoRecent();
+
   btn.disabled = true;
   out.innerHTML = `
     <div class="loading-state">
       <div class="spinner"></div>
-      <span>Analyzing "${kw}" in ${country.toUpperCase()} market (Search volume, ASO difficulty, competitor rankings)...</span>
+      <span>Analyzing "${escHtml(kw)}" in ${country.toUpperCase()} (Search Volume, Difficulty, Indie Crackability, Live Long-Tails)...</span>
     </div>
   `;
 
   try {
     const data = await fetchJson(`${API}/api/keyword-analysis?q=${encodeURIComponent(kw)}&country=${country}&lang=${lang}`);
+    lastAsoReport = data;
     renderKeywordReport(out, data);
   } catch (err) {
     renderError(out, err.message || 'Failed to analyze keyword');
@@ -750,59 +1208,94 @@ async function runKeywordAnalysis(customKw, customCountry) {
 }
 
 function renderKeywordReport(el, data) {
-  const { keyword, country, countryInfo, volume, difficulty, opportunity, downloadEstimates, stats, rankedApps, suggestions } = data;
+  const {
+    keyword, country, countryInfo, volume, difficulty, crackability,
+    opportunity, downloadEstimates, stats, rankedApps, suggestions,
+    competitorKeywords, recommendations,
+  } = data;
 
   const flag = countryInfo?.flag || '🌐';
   const cName = countryInfo?.name || country.toUpperCase();
 
   const volColor = volume?.color || 'green';
   const diffColor = difficulty?.color || 'yellow';
-  const oppBadge = `<span class="badge ${opportunity.badgeClass}" style="font-size:12px;padding:4px 10px">${opportunity.label}</span>`;
+  const crkColor = crackability?.color || 'yellow';
+  const oppBadge = `<span class="badge ${opportunity.badgeClass}" style="font-size:12px;padding:4px 10px">${escHtml(opportunity.label)}</span>`;
+
+  const recsHtml = (recommendations && recommendations.length)
+    ? `<div class="aso-recs-grid">
+         ${recommendations.map(r => `
+           <div class="aso-rec-card rec-${escHtml(r.type || 'win')}">
+             <div class="aso-rec-title">${r.type === 'danger' ? '🚨' : (r.type === 'warn' ? '⚠️' : '✅')} ${escHtml(r.title)}</div>
+             <div class="aso-rec-detail">${escHtml(r.detail)}</div>
+           </div>
+         `).join('')}
+       </div>`
+    : '';
 
   const suggestionsHtml = suggestions?.length
     ? suggestions.map(s => `
-        <div class="suggestion-item" onclick="quickAnalyzeKeyword('${s.term.replace(/'/g, "\\'")}', '${country}')" title="Click to analyze '${s.term}'">
-          <span class="suggestion-term">⌕ ${s.term}</span>
+        <div class="suggestion-item" onclick="quickAnalyzeKeyword('${escJs(s.term)}', '${escJs(country)}')" title="Click to analyze '${escHtml(s.term)}'">
+          <span class="suggestion-term">⌕ ${escHtml(s.term)} ${s.isLive ? '<span class="live-tag">LIVE</span>' : ''}</span>
           <div class="suggestion-score-wrap">
             <span class="suggestion-score">${s.trafficScore}</span>
-            <span class="badge badge-gray">${s.trafficTier}</span>
+            <span class="badge badge-gray">${escHtml(s.trafficTier)}</span>
           </div>
         </div>
       `).join('')
-    : '<div style="color:var(--text3);font-size:12px">No direct long-tail suggestions found.</div>';
+    : '<div style="color:var(--text3);font-size:12px">No direct live autocomplete suggestions found.</div>';
+
+  const compCloudHtml = (competitorKeywords && competitorKeywords.length)
+    ? `<div class="extracted-chips">
+         ${competitorKeywords.map(k => `
+           <span class="kw-chip" onclick="quickAnalyzeKeyword('${escJs(k.term)}', '${escJs(country)}')" title="Used by ${k.appsUsing} Top 10 competitors · Click to analyze">
+             ${escHtml(k.term)} <span class="kw-density">${k.appsUsing} apps</span>
+           </span>
+         `).join('')}
+       </div>`
+    : '<div style="color:var(--text3);font-size:12px">Not enough competitor metadata to extract common terms.</div>';
 
   const competitorRows = rankedApps?.length
     ? rankedApps.map(app => {
         let matchClass = 'match-none';
         let matchText = 'None';
-        if (app.matchType === 'exact') { matchClass = 'match-exact'; matchText = 'Exact Match'; }
-        else if (app.matchType === 'broad') { matchClass = 'match-broad'; matchText = 'Broad Match'; }
-        else if (app.matchType === 'partial') { matchClass = 'match-partial'; matchText = 'Partial Match'; }
+        if (app.matchType === 'exact') { matchClass = 'match-exact'; matchText = 'Exact'; }
+        else if (app.matchType === 'broad') { matchClass = 'match-broad'; matchText = 'Broad'; }
+        else if (app.matchType === 'partial') { matchClass = 'match-partial'; matchText = 'Partial'; }
 
         const icon = app.icon
-          ? `<img class="comp-icon" src="${app.icon}" alt="" onerror="this.src=''"/>`
+          ? `<img class="comp-icon" src="${escHtml(app.icon)}" alt="" onerror="this.style.display='none'"/>`
           : `<div class="comp-icon" style="display:flex;align-items:center;justify-content:center;font-size:18px">📱</div>`;
 
+        const isIndie = (app.installs || 0) <= 100000;
+        const isStale = app.daysSinceUpdate != null && app.daysSinceUpdate >= 180;
+        const isLowRating = app.scoreNum > 0 && app.scoreNum < 4.2;
+
         return `
-          <tr onclick="openDetail('${app.appId}')" title="Click to view app details">
+          <tr onclick="openDetail('${escJs(app.appId)}')" title="Click to view full app details">
             <td class="comp-rank">#${app.rank}</td>
             <td>
               <div class="comp-app-cell">
                 ${icon}
                 <div class="comp-app-info">
-                  <div class="comp-title">${app.title || 'Unknown'}</div>
-                  <div class="comp-dev">${app.developer || '—'}</div>
+                  <div class="comp-title">${escHtml(app.title || 'Unknown')}</div>
+                  <div class="comp-dev">${escHtml(app.developer || '—')}</div>
                 </div>
               </div>
             </td>
             <td><span class="match-badge ${matchClass}">${matchText}</span></td>
-            <td style="font-family:var(--mono);color:var(--accent);font-weight:600">${app.installsText || '—'}</td>
-            <td style="font-family:var(--mono);color:var(--yellow);font-weight:600">${app.score !== '—' ? app.score + ' ★' : '—'}</td>
-            <td style="font-family:var(--mono);color:var(--text3);font-size:11px">${app.updated || '—'}</td>
+            <td style="font-family:var(--mono);color:${isIndie ? 'var(--accent)' : 'var(--text)'};font-weight:600">
+              ${escHtml(app.installsText || '—')}${isIndie ? ' <span class="badge badge-green" style="font-size:9px">Indie</span>' : ''}
+            </td>
+            <td style="font-family:var(--mono);color:${isLowRating ? 'var(--orange)' : 'var(--yellow)'};font-weight:600">${app.score !== '—' ? app.score + ' ★' : '—'}</td>
+            <td style="font-family:var(--mono);color:var(--text2);font-size:11px">${app.estDailyVel != null ? '~' + fmtNum(app.estDailyVel) + '/d' : '—'}</td>
+            <td style="font-family:var(--mono);color:${isStale ? 'var(--accent)' : 'var(--text3)'};font-size:11px">
+              ${app.updated || '—'}${isStale ? ' <span class="badge badge-yellow" style="font-size:9px">Stale</span>' : ''}
+            </td>
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:2rem">No ranked apps found for this keyword in ${cName}</td></tr>`;
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:2rem">No ranked apps found for this keyword in ${escHtml(cName)}</td></tr>`;
 
   el.innerHTML = `
     <div class="keyword-report">
@@ -810,80 +1303,85 @@ function renderKeywordReport(el, data) {
       <div class="keyword-hero">
         <div class="keyword-hero-left">
           <div class="keyword-title-row">
-            <span class="keyword-title">"${keyword}"</span>
-            <span class="keyword-country-pill">${flag} ${cName}</span>
+            <span class="keyword-title">"${escHtml(keyword)}"</span>
+            <span class="keyword-country-pill">${flag} ${escHtml(cName)}</span>
             ${oppBadge}
           </div>
           <div class="keyword-hero-meta">
-            <div>Competitor Title Matches: <span>${stats.exactMatches} Exact, ${stats.broadMatches} Broad</span> in Top 10</div>
+            <div>Title Matches: <span>${stats.exactMatches} Exact, ${stats.broadMatches} Broad</span></div>
+            <div>Indie (≤100K): <span>${stats.under100kCount || 0}/${stats.totalRanked}</span></div>
+            <div>Stale 6m+: <span>${stats.stale180Count || 0}</span></div>
             <div>Avg Rating: <span>${stats.avgRating} ★</span></div>
-            <div>Avg Installs: <span>${fmtInstalls(stats.avgInstalls)}</span></div>
+            <div>Median Installs: <span>${fmtInstalls(stats.medianInstalls || stats.avgInstalls)}</span></div>
           </div>
         </div>
-        <div style="display:flex;gap:8px">
-          <button class="btn-outline" onclick="loadCountryComparison('${keyword.replace(/'/g, "\\'")}')" id="compareCountriesBtn">
-            Compare Global Storefronts 🌐
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-accent" style="flex:0 0 auto" onclick="openIdeaBlueprint('${escJs(keyword)}', '${escJs(country)}')">
+            🛠 Build Blueprint
+          </button>
+          <button class="btn-outline" style="flex:0 0 auto" onclick="loadCountryComparison('${escJs(keyword)}')" id="compareCountriesBtn">
+            🌐 Global (8)
+          </button>
+          <button class="btn-outline" style="flex:0 0 auto" onclick="exportAsoCsv()">
+            ⬇ CSV
           </button>
         </div>
       </div>
 
-      <!-- 4 METRICS CARDS -->
+      <!-- 5 METRICS CARDS -->
       <div class="keyword-metrics-grid">
-        <!-- 1. Volume -->
         <div class="metric-card">
           <div class="metric-card-header">
             <span class="metric-card-label">Search Volume</span>
-            <span class="metric-badge badge-${volColor}">${volume.tier}</span>
+            <span class="metric-badge badge-${volColor}">${escHtml(volume.tier)}</span>
           </div>
           <div class="metric-main-row">
             <span class="metric-big-num ${volColor}">${volume.score}</span>
             <span class="metric-max-score">/ 100</span>
           </div>
-          <div class="metric-bar-track">
-            <div class="metric-bar-fill ${volColor}" style="width: ${volume.score}%"></div>
-          </div>
-          <div class="metric-sub-detail">
-            Est. Monthly Searches: <strong>${volume.searchesPerMonth}</strong>
-          </div>
+          <div class="metric-bar-track"><div class="metric-bar-fill ${volColor}" style="width:${volume.score}%"></div></div>
+          <div class="metric-sub-detail">Est. Monthly Searches: <strong>${escHtml(volume.searchesPerMonth)}</strong></div>
         </div>
 
-        <!-- 2. Difficulty -->
         <div class="metric-card">
           <div class="metric-card-header">
             <span class="metric-card-label">ASO Difficulty</span>
-            <span class="metric-badge badge-${diffColor}">${difficulty.label}</span>
+            <span class="metric-badge badge-${diffColor}">${escHtml(difficulty.label)}</span>
           </div>
           <div class="metric-main-row">
             <span class="metric-big-num ${diffColor}">${difficulty.score}</span>
             <span class="metric-max-score">/ 100</span>
           </div>
-          <div class="metric-bar-track">
-            <div class="metric-bar-fill ${diffColor}" style="width: ${difficulty.score}%"></div>
-          </div>
-          <div class="metric-sub-detail">
-            Title Density: <strong>${difficulty.titleDensity}%</strong> · Install Barrier: <strong>${difficulty.installsBarrier}%</strong>
-          </div>
+          <div class="metric-bar-track"><div class="metric-bar-fill ${diffColor}" style="width:${difficulty.score}%"></div></div>
+          <div class="metric-sub-detail">Title Density: <strong>${difficulty.titleDensity}%</strong> · Install Barrier: <strong>${difficulty.installsBarrier}%</strong></div>
         </div>
 
-        <!-- 3. Strategic Opportunity -->
+        <div class="metric-card">
+          <div class="metric-card-header">
+            <span class="metric-card-label">Indie Crackability</span>
+            <span class="metric-badge badge-${crkColor}">${escHtml(crackability?.label || '—')}</span>
+          </div>
+          <div class="metric-main-row">
+            <span class="metric-big-num ${crkColor}">${crackability?.score ?? 50}</span>
+            <span class="metric-max-score">/ 100</span>
+          </div>
+          <div class="metric-bar-track"><div class="metric-bar-fill ${crkColor}" style="width:${crackability?.score ?? 50}%"></div></div>
+          <div class="metric-sub-detail">≤100K in Top 10: <strong>${stats.under100kCount || 0}</strong> · Newcomers (&lt;2y): <strong>${stats.newcomerWinners || 0}</strong></div>
+        </div>
+
         <div class="metric-card">
           <div class="metric-card-header">
             <span class="metric-card-label">Opportunity Score</span>
-            <span class="metric-badge ${opportunity.badgeClass}">${opportunity.label}</span>
+            <span class="metric-badge ${opportunity.badgeClass}">${escHtml(opportunity.label)}</span>
           </div>
           <div class="metric-main-row">
             <span class="metric-big-num green">${opportunity.score}</span>
             <span class="metric-max-score">/ 100</span>
           </div>
-          <div class="metric-bar-track">
-            <div class="metric-bar-fill green" style="width: ${opportunity.score}%"></div>
-          </div>
-          <div class="metric-sub-detail" style="font-size:11.5px">
-            ${opportunity.advice}
-          </div>
+          <div class="metric-bar-track"><div class="metric-bar-fill green" style="width:${opportunity.score}%"></div></div>
+          <div class="metric-sub-detail" style="font-size:11.5px">${escHtml(opportunity.advice)}</div>
         </div>
 
-        <!-- 4. Estimated Daily Downloads -->
         <div class="metric-card">
           <div class="metric-card-header">
             <span class="metric-card-label">Est. Daily Downloads</span>
@@ -898,54 +1396,60 @@ function renderKeywordReport(el, data) {
         </div>
       </div>
 
-      <!-- 2-COLUMNS: Competitors vs Suggestions/Global -->
+      <!-- ACTIONABLE ASO RECOMMENDATIONS -->
+      ${recsHtml}
+
+      <!-- 2-COLUMNS: Competitors vs Live Suggestions + Competitor Keyword Cloud + Global -->
       <div class="aso-columns">
-        <!-- LEFT: Competitors -->
-        <div class="aso-panel">
-          <div class="aso-panel-header">
-            <div class="aso-panel-title">🏆 Top Ranking Competitors in ${cName}</div>
-            <span class="aso-panel-sub">${rankedApps.length} apps analyzed</span>
+        <div style="display:flex;flex-direction:column;gap:1.25rem">
+          <div class="aso-panel">
+            <div class="aso-panel-header">
+              <div class="aso-panel-title">🏆 Top Ranking Competitors in ${escHtml(cName)}</div>
+              <span class="aso-panel-sub">${rankedApps.length} apps analyzed</span>
+            </div>
+            <div class="competitor-table-wrap">
+              <table class="competitor-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>App</th>
+                    <th>Match</th>
+                    <th>Installs</th>
+                    <th>Rating</th>
+                    <th>Velocity</th>
+                    <th>Updated</th>
+                  </tr>
+                </thead>
+                <tbody>${competitorRows}</tbody>
+              </table>
+            </div>
           </div>
-          <div class="competitor-table-wrap">
-            <table class="competitor-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>App</th>
-                  <th>Title Match</th>
-                  <th>Installs</th>
-                  <th>Rating</th>
-                  <th>Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${competitorRows}
-              </tbody>
-            </table>
+
+          <div class="aso-panel">
+            <div class="aso-panel-header">
+              <div class="aso-panel-title">🏷️ Competitor Title &amp; Summary Keyword Cloud</div>
+              <span class="aso-panel-sub">Click any term to analyze</span>
+            </div>
+            ${compCloudHtml}
           </div>
         </div>
 
-        <!-- RIGHT: Suggestions & Global -->
         <div style="display:flex;flex-direction:column;gap:1.25rem">
-          <!-- Suggestions -->
           <div class="aso-panel">
             <div class="aso-panel-header">
-              <div class="aso-panel-title">💡 Related Long-Tail Keywords</div>
-              <span class="aso-panel-sub">Click to analyze</span>
+              <div class="aso-panel-title">💡 Live Play Store Long-Tail Keywords</div>
+              <span class="aso-panel-sub">Real user searches</span>
             </div>
-            <div class="suggestions-grid">
-              ${suggestionsHtml}
-            </div>
+            <div class="suggestions-grid">${suggestionsHtml}</div>
           </div>
 
-          <!-- Multi-Country Card -->
           <div class="aso-panel" id="countryComparisonPanel">
             <div class="aso-panel-header">
               <div class="aso-panel-title">🌐 Global Storefront Ranking</div>
-              <span class="aso-panel-sub">Top App by Market</span>
+              <span class="aso-panel-sub">Top App &amp; Entry Signal</span>
             </div>
             <div id="countryComparisonBody" class="country-comp-grid">
-              <button class="btn-outline" style="width:100%" onclick="loadCountryComparison('${keyword.replace(/'/g, "\\'")}')">
+              <button class="btn-outline" style="width:100%" onclick="loadCountryComparison('${escJs(keyword)}')">
                 Load Global Comparison (8 Countries)
               </button>
             </div>
@@ -959,7 +1463,7 @@ function renderKeywordReport(el, data) {
 async function loadCountryComparison(keyword) {
   const container = document.getElementById('countryComparisonBody');
   if (!container) return;
-  container.innerHTML = `<div class="loading-state" style="padding:1rem"><div class="spinner"></div><span>Querying global storefronts...</span></div>`;
+  container.innerHTML = `<div class="loading-state" style="padding:1rem"><div class="spinner"></div><span>Querying 8 global storefronts...</span></div>`;
 
   try {
     const data = await fetchJson(`${API}/api/keyword-countries?q=${encodeURIComponent(keyword)}`);
@@ -973,24 +1477,23 @@ async function loadCountryComparison(keyword) {
     container.innerHTML = list.map(c => {
       const topApp = c.topApp;
       const appTitle = topApp ? topApp.title : 'No app found';
-      const appId = topApp?.appId || '';
       const installs = topApp?.installsText ? `(${topApp.installsText})` : '';
-      const matchBadge = topApp?.titleMatch === 'exact'
-        ? `<span class="badge badge-green" style="font-size:9px">Exact</span>`
-        : topApp?.titleMatch === 'broad'
-        ? `<span class="badge badge-blue" style="font-size:9px">Broad</span>`
-        : '';
+      const entryBadge = c.entrySignal === 'Easy'
+        ? `<span class="badge badge-green" style="font-size:9px">Easy</span>`
+        : c.entrySignal === 'Open'
+        ? `<span class="badge badge-blue" style="font-size:9px">Open</span>`
+        : `<span class="badge badge-gray" style="font-size:9px">Hard</span>`;
 
       return `
-        <div class="country-comp-card">
+        <div class="country-comp-card" onclick="quickAnalyzeKeyword('${escJs(keyword)}', '${escJs(c.country)}')" style="cursor:pointer" title="Click to run full ASO in ${escHtml(c.countryName)}">
           <div class="country-comp-left">
             <span class="country-flag">${c.flag}</span>
-            <span class="country-label">${c.countryName}</span>
+            <span class="country-label">${escHtml(c.countryName)}</span>
           </div>
-          <div class="country-comp-right" ${appId ? `onclick="openDetail('${appId}')" style="cursor:pointer"` : ''}>
-            <span class="country-top-app-title" title="${appTitle}">#1: ${appTitle}</span>
-            <span style="font-size:10px;color:var(--accent);font-family:var(--mono)">${installs}</span>
-            ${matchBadge}
+          <div class="country-comp-right">
+            <span class="country-top-app-title" title="${escHtml(appTitle)}">#1: ${escHtml(appTitle)}</span>
+            <span style="font-size:10px;color:var(--accent);font-family:var(--mono)">${escHtml(installs)}</span>
+            ${entryBadge}
           </div>
         </div>
       `;
@@ -1578,21 +2081,32 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='ideaSeedInput') validateSingleIdea();
   if(e.key==='Enter'&&e.target.id==='searchQuery') runSearch();
   if(e.key==='Enter'&&e.target.id==='keywordInput') runKeywordAnalysis();
+  if(e.key==='Enter'&&e.target.id==='keywordCompareInput') runKeywordCompare();
+  if(e.key==='Enter'&&e.target.id==='trendingCustomKeywords') runTrendingDiscovery();
   if(e.key==='Enter'&&e.target.id==='lookupId') runLookup();
   if(e.key==='Enter'&&e.target.id==='devId') runDev();
 });
 document.addEventListener('DOMContentLoaded',()=>{
   loadIdeaPacks();
   loadCategories();
-  loadTrendingSources()
-    .then(counts => {
-      const scope = selectedTrendingScope(counts);
-      setTrendingStatus(`Ready to scan ${scope.label}: ${counts.categories} categories + ${counts.keywords} keywords.`);
-    })
-    .then(refreshTrendingCacheStatus)
-    .catch(() => {});
+  loadTrendingPresets();
+  renderSearchRecent();
+  renderAsoRecent();
+  updateSearchFilterBadge();
+
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchTab(el.dataset.tab)));
   document.getElementById('searchBtn').addEventListener('click',runSearch);
+  document.getElementById('searchFiltersToggleBtn')?.addEventListener('click', () => {
+    const drawer = document.getElementById('searchFiltersDrawer');
+    const toggleBtn = document.getElementById('searchFiltersToggleBtn');
+    const isOpen = drawer?.classList.toggle('open');
+    toggleBtn?.classList.toggle('open', Boolean(isOpen));
+  });
+  document.getElementById('searchResetFiltersBtn')?.addEventListener('click', resetSearchFilters);
+  ['searchCategory','searchPrice','searchMinInstalls','searchMaxInstalls','searchMinRating','searchMinReviews','searchContent','searchReleasedAfter','searchReleasedBefore','searchAllCategories'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', updateSearchFilterBadge);
+  });
+
   document.getElementById('searchQuery').addEventListener('input', e => {
     clearTimeout(suggestTimer);
     suggestTimer = setTimeout(() => fetchSuggestions(e.target.value.trim()), 280);
@@ -1616,6 +2130,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Keyword ASO listeners
   const kwBtn = document.getElementById('keywordAnalyzeBtn');
   if (kwBtn) kwBtn.addEventListener('click', () => runKeywordAnalysis());
+  document.getElementById('keywordCompareBtn')?.addEventListener('click', runKeywordCompare);
 
   const kwInput = document.getElementById('keywordInput');
   if (kwInput) {
@@ -1638,8 +2153,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   const kwCountry = document.getElementById('keywordCountry');
   if (kwCountry) {
     kwCountry.addEventListener('change', () => {
-      const val = document.getElementById('keywordInput')?.value?.trim();
-      if (val) runKeywordAnalysis();
+      if (asoMode === 'compare') {
+        const cVal = document.getElementById('keywordCompareInput')?.value?.trim();
+        if (cVal) runKeywordCompare();
+      } else {
+        const val = document.getElementById('keywordInput')?.value?.trim();
+        if (val) runKeywordAnalysis();
+      }
     });
   }
 
@@ -1650,13 +2170,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 
   document.getElementById('topBtn').addEventListener('click',runTop);
   document.getElementById('trendingBtn').addEventListener('click',()=>runTrendingDiscovery());
+  document.getElementById('trendingStopBtn')?.addEventListener('click', stopTrendingScan);
   document.getElementById('trendingSort').addEventListener('change',renderTrendingGrid);
   document.getElementById('trendingAutoRefresh').addEventListener('change',updateTrendingAutoRefresh);
   document.getElementById('trendingRefreshMinutes').addEventListener('change',updateTrendingAutoRefresh);
-  ['trendingDaysBack','trendingMinRating','trendingMinInstalls','trendingMaxResults','trendingCountry','globalLang'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener('change', refreshTrendingCacheStatus);
-  });
   document.getElementById('lookupBtn').addEventListener('click',()=>runLookup());
   document.getElementById('devBtn').addEventListener('click',()=>runDev());
   document.getElementById('menuToggle').addEventListener('click',()=>document.getElementById('sidebar').classList.toggle('open'));

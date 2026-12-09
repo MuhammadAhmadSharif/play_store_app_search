@@ -88,7 +88,12 @@ play-explorer/
 | GET | `/api/ideas/evaluate?q=` | Live organic opportunity score (Demand, SERP Crackability, Competitor Weakness) |
 | GET | `/api/ideas/blueprint?q=` | Competitor 1–3★ review pain-point mining + MVP & ASO Launch Kit |
 | GET | `/api/ideas/discover` | Batch scout a niche pack or expanded seed sorted by Organic Win Score |
-| GET | `/api/search` | Search or browse apps |
+| GET | `/api/keyword-compare?q=` | Side-by-side ASO comparison of 2–6 comma-separated keywords |
+| GET | `/api/trending/presets` | Curated breakout discovery presets (Utilities, Driving, AI, Charts, Games) |
+| GET | `/api/trending/plan` | Build a bounded, timeout-safe source plan for live trending scans |
+| POST | `/api/trending/batch` | Stream a batch of trending sources with daily velocity & breakout scoring |
+| GET | `/api/cache-stats` | Shared in-memory app/autocomplete/search cache statistics |
+| GET | `/api/search` | Search or browse apps (supports `allCategories=true` & shared cache) |
 | GET | `/api/app/:appId` | Full app detail (includes `released` date) |
 | GET | `/api/top` | Top charts |
 | GET | `/api/similar/:appId` | Similar apps |

@@ -1,7 +1,9 @@
 import gplay from 'google-play-scraper';
+import { getAppDetailCached, getSuggestCached, scrapeSearchIdsCached, mapLimit } from './cache.js';
 
 const asoCache = new Map();
-const ASO_CACHE_TTL_MS = 15 * 60 * 1000; // 15 mins
+const countryCompareCache = new Map();
+const ASO_CACHE_TTL_MS = 18 * 60 * 1000; // 18 mins
 
 export const COUNTRY_NAMES = {
   us: { name: 'United States', flag: '🇺🇸' },
@@ -39,35 +41,13 @@ const STOP_WORDS = new Set([
   'we\'re', 'we\'ve', 'were', 'weren\'t', 'what', 'what\'s', 'when', 'when\'s', 'where', 'where\'s', 'which', 'while',
   'who', 'who\'s', 'whom', 'why', 'why\'s', 'with', 'won\'t', 'would', 'wouldn\'t', 'you', 'you\'d', 'you\'ll',
   'you\'re', 'you\'ve', 'your', 'yours', 'yourself', 'yourselves',
-  // Common noise words
+  // Common Play Store noise words
   'app', 'apps', 'application', 'android', 'google', 'play', 'download', 'free', 'best', 'new', 'latest',
   'update', 'version', 'phone', 'mobile', 'device', 'devices', 'features', 'support', 'supports', 'easy',
-  'simple', 'fast', 'pro', 'click', 'tab', 'screen', 'use', 'user', 'users', 'online', 'offline'
+  'simple', 'fast', 'pro', 'click', 'tab', 'screen', 'use', 'user', 'users', 'online', 'offline', 'also',
+  'make', 'just', 'like', 'one', 'get', 'using', 'allows', 'help', 'helps', 'need', 'want', 'time', 'way',
 ]);
 
-/**
- * Concurrency runner
- */
-async function mapLimit(items, limit, mapper) {
-  const results = new Array(items.length);
-  let cursor = 0;
-  async function worker() {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      try {
-        results[idx] = await mapper(items[idx], idx);
-      } catch (err) {
-        results[idx] = null;
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
-/**
- * Cleans and tokenizes text into lowercase words
- */
 function tokenize(text) {
   if (!text || typeof text !== 'string') return [];
   return text
@@ -75,6 +55,13 @@ function tokenize(text) {
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .filter(Boolean);
+}
+
+function daysSince(val, nowMs) {
+  if (!val) return null;
+  const t = typeof val === 'number' ? val : new Date(val).getTime();
+  if (!Number.isFinite(t) || isNaN(t)) return null;
+  return Math.max(0, Math.round((nowMs - t) / (1000 * 60 * 60 * 24)));
 }
 
 /**
@@ -86,7 +73,6 @@ export function classifyTitleMatch(title, keyword) {
   const cleanTitle = title.toLowerCase();
   const cleanKw = keyword.toLowerCase().trim();
 
-  // Exact full phrase match
   if (cleanTitle.includes(cleanKw)) return 'exact';
 
   const kwWords = tokenize(cleanKw);
@@ -100,51 +86,9 @@ export function classifyTitleMatch(title, keyword) {
   return 'none';
 }
 
-/**
- * Scrapes Google Play HTML fallback when gplay.search encounters layout changes
- */
-async function fallbackSearchIds(term, { lang = 'en', country = 'us', num = 15 } = {}) {
-  const url = new URL('https://play.google.com/store/search');
-  url.searchParams.set('q', term);
-  url.searchParams.set('c', 'apps');
-  url.searchParams.set('hl', lang);
-  url.searchParams.set('gl', country);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'accept-language': `${lang}-${country.toUpperCase()},${lang};q=0.9,en;q=0.8`,
-      },
-    });
-
-    if (!response.ok) return [];
-
-    const html = await response.text();
-    const ids = [];
-    const seen = new Set();
-    const appIdPattern = /\/store\/apps\/details\?id=([A-Za-z0-9._]+)/g;
-
-    for (const match of html.matchAll(appIdPattern)) {
-      const appId = decodeURIComponent(match[1]);
-      if (seen.has(appId)) continue;
-      seen.add(appId);
-      ids.push(appId);
-      if (ids.length >= num) break;
-    }
-
-    return ids;
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Retrieves candidates with automated HTML fallback
- */
 async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 15 } = {}) {
   const scraperResults = await gplay.search({ term, lang, country, num }).catch(() => []);
-  if (scraperResults && scraperResults.length) {
+  if (Array.isArray(scraperResults) && scraperResults.length) {
     return scraperResults.map(item => ({
       appId: item.appId,
       title: item.title,
@@ -157,215 +101,274 @@ async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 15
     }));
   }
 
-  // Fallback to direct Play Store HTML scraper
-  const ids = await fallbackSearchIds(term, { lang, country, num });
+  const ids = await scrapeSearchIdsCached(term, { lang, country, num });
   return ids.map(appId => ({
     appId,
     url: `https://play.google.com/store/apps/details?id=${encodeURIComponent(appId)}`,
   }));
 }
 
-/**
- * Determines volume tier and search range estimate
- */
 function computeVolumeMetadata(score) {
   if (score >= 82) {
-    return {
-      tier: 'Very High',
-      searchesPerMonth: '250K – 1M+',
-      color: 'green',
-      dailySearchesAvg: 22000,
-    };
+    return { tier: 'Very High', searchesPerMonth: '250K – 1M+', color: 'green', dailySearchesAvg: 18000 };
   }
   if (score >= 65) {
-    return {
-      tier: 'High',
-      searchesPerMonth: '75K – 250K',
-      color: 'green',
-      dailySearchesAvg: 6000,
-    };
+    return { tier: 'High', searchesPerMonth: '75K – 250K', color: 'green', dailySearchesAvg: 5200 };
   }
   if (score >= 45) {
-    return {
-      tier: 'Moderate',
-      searchesPerMonth: '20K – 75K',
-      color: 'yellow',
-      dailySearchesAvg: 1800,
-    };
+    return { tier: 'Moderate', searchesPerMonth: '20K – 75K', color: 'yellow', dailySearchesAvg: 1500 };
   }
   if (score >= 28) {
-    return {
-      tier: 'Low',
-      searchesPerMonth: '5K – 20K',
-      color: 'orange',
-      dailySearchesAvg: 500,
-    };
+    return { tier: 'Low', searchesPerMonth: '5K – 20K', color: 'orange', dailySearchesAvg: 420 };
   }
-  return {
-    tier: 'Very Low',
-    searchesPerMonth: '< 5K',
-    color: 'gray',
-    dailySearchesAvg: 120,
-  };
+  return { tier: 'Very Low', searchesPerMonth: '< 5K', color: 'gray', dailySearchesAvg: 100 };
 }
 
-/**
- * Classifies ASO Opportunity Strategy
- */
-function classifyOpportunity(volumeScore, difficultyScore) {
+function classifyOpportunity(volumeScore, difficultyScore, crackabilityScore = 50) {
   const oppScore = Math.round(
-    Math.max(5, Math.min(99, volumeScore * 1.25 - difficultyScore * 0.75 + 30))
+    Math.max(5, Math.min(99, volumeScore * 0.45 + (100 - difficultyScore) * 0.30 + crackabilityScore * 0.25))
   );
 
   let label = 'Moderate';
   let badgeClass = 'badge-yellow';
-  let advice = 'Balanced target with standard competition.';
+  let advice = 'Balanced keyword with moderate search demand and reachable competition.';
 
-  if (volumeScore >= 50 && difficultyScore <= 45) {
+  if (crackabilityScore <= 18 && difficultyScore >= 65) {
+    label = 'Red Ocean Wall';
+    badgeClass = 'badge-red';
+    advice = 'Dominated by 10M–100M+ incumbents with almost zero indie foothold. Target a narrower long-tail sub-niche instead.';
+  } else if (volumeScore >= 52 && (difficultyScore <= 48 || crackabilityScore >= 65)) {
     label = 'Sweet Spot';
     badgeClass = 'badge-green';
-    advice = 'High search volume with low competition hurdle. Excellent primary keyword!';
-  } else if (volumeScore >= 40 && difficultyScore <= 60) {
+    advice = 'Strong search volume with crackable Top 10 rankings. High-value primary title keyword!';
+  } else if (volumeScore >= 40 && difficultyScore <= 62) {
     label = 'High Potential';
     badgeClass = 'badge-blue';
-    advice = 'Strong demand with reachable competitor rankings. Great target for optimized apps.';
+    advice = 'Healthy demand with beatable competitors. Differentiate on rating, speed, and exact-match title.';
   } else if (volumeScore >= 65 && difficultyScore >= 70) {
     label = 'High Competition';
     badgeClass = 'badge-orange';
-    advice = 'Massive search traffic, but dominated by entrenched market leaders and high download apps.';
-  } else if (volumeScore < 45 && difficultyScore <= 35) {
+    advice = 'Big search volume, but Top 5 is heavily defended. Pair with specific long-tail modifiers.';
+  } else if (volumeScore < 45 && difficultyScore <= 38) {
     label = 'Low-Hanging Fruit';
     badgeClass = 'badge-green';
-    advice = 'Easy to rank in Top 5 quickly. Ideal for early traction or long-tail metadata.';
-  } else if (volumeScore < 30 && difficultyScore <= 50) {
+    advice = 'Easy to rank Top 5 quickly. Great for early organic traction or secondary title/short-description keyword.';
+  } else if (volumeScore < 30 && difficultyScore <= 52) {
     label = 'Niche / Long-Tail';
     badgeClass = 'badge-gray';
-    advice = 'Targeted long-tail keyword. Useful as supporting metadata in app description.';
+    advice = 'Focused long-tail term. Ideal for short description and store listing body.';
   } else if (difficultyScore >= 60 && volumeScore < 35) {
     label = 'Low Opportunity';
     badgeClass = 'badge-red';
-    advice = 'High competitive resistance with insufficient search interest. Not recommended.';
+    advice = 'High competitive resistance with insufficient search volume. Not recommended.';
   }
 
-  return {
-    score: oppScore,
-    label,
-    badgeClass,
-    advice,
-  };
+  return { score: oppScore, label, badgeClass, advice };
 }
 
-/**
- * Estimate daily installs by position tier based on daily search volume
- */
-function computeDownloadEstimates(dailySearchesAvg) {
+function computeDownloadEstimates(dailySearchesAvg, crackabilityScore = 50) {
+  // Scale down unrealistic CTR assumptions when mega-apps dominate above the fold
+  const factor = crackabilityScore <= 20 ? 0.35 : crackabilityScore <= 45 ? 0.65 : 1.0;
+  const eff = Math.max(40, Math.round(dailySearchesAvg * factor));
   return {
     rank1: {
-      range: `${Math.round(dailySearchesAvg * 0.18).toLocaleString()} – ${Math.round(dailySearchesAvg * 0.28).toLocaleString()}`,
-      share: '20–28%',
+      range: `${Math.max(5, Math.round(eff * 0.16)).toLocaleString()} – ${Math.max(12, Math.round(eff * 0.25)).toLocaleString()}`,
+      share: '16–25%',
     },
     rank2_3: {
-      range: `${Math.round(dailySearchesAvg * 0.08).toLocaleString()} – ${Math.round(dailySearchesAvg * 0.14).toLocaleString()}`,
-      share: '10–14%',
+      range: `${Math.max(3, Math.round(eff * 0.07)).toLocaleString()} – ${Math.max(8, Math.round(eff * 0.13)).toLocaleString()}`,
+      share: '7–13%',
     },
     rank4_5: {
-      range: `${Math.round(dailySearchesAvg * 0.04).toLocaleString()} – ${Math.round(dailySearchesAvg * 0.07).toLocaleString()}`,
-      share: '5–7%',
+      range: `${Math.max(2, Math.round(eff * 0.035)).toLocaleString()} – ${Math.max(5, Math.round(eff * 0.065)).toLocaleString()}`,
+      share: '3.5–6.5%',
     },
     rank6_10: {
-      range: `${Math.round(dailySearchesAvg * 0.015).toLocaleString()} – ${Math.round(dailySearchesAvg * 0.035).toLocaleString()}`,
-      share: '2–4%',
+      range: `${Math.max(1, Math.round(eff * 0.012)).toLocaleString()} – ${Math.max(3, Math.round(eff * 0.03)).toLocaleString()}`,
+      share: '1.2–3%',
     },
   };
 }
 
+function buildAsoRecommendations({ cleanKeyword, stats, difficulty, crackabilityScore, volumeScore }) {
+  const tips = [];
+
+  if (stats.exactMatches <= 3 && stats.totalRanked >= 5) {
+    tips.push({
+      type: 'win',
+      title: 'Exact-Match Title Advantage',
+      detail: `Only ${stats.exactMatches} of Top ${stats.totalRanked} apps use "${cleanKeyword}" verbatim in their title. Leading your 30-char title with the exact phrase gives an immediate ranking edge.`,
+    });
+  } else if (stats.exactMatches >= 7) {
+    tips.push({
+      type: 'warn',
+      title: 'Crowded Exact-Match Titles',
+      detail: `${stats.exactMatches} of Top ${stats.totalRanked} apps already target "${cleanKeyword}" in their title. Combine it with a differentiating modifier (e.g. "Offline", "No Ads", or specific format).`,
+    });
+  }
+
+  if (stats.under100kCount >= 2) {
+    tips.push({
+      type: 'win',
+      title: 'Proven Indie Foothold in Top 10',
+      detail: `${stats.under100kCount} of Top ${stats.totalRanked} ranking apps have ≤100K installs — Google Play actively ranks smaller/newer apps here.`,
+    });
+  } else if (stats.over10mCount >= 4 && stats.under100kCount === 0) {
+    tips.push({
+      type: 'danger',
+      title: 'Mega-App Wall Warning',
+      detail: `${stats.over10mCount} of Top ${stats.totalRanked} apps have 10M+ installs and zero apps under 100K rank. Use a longer-tail sub-keyword from the suggestions list instead.`,
+    });
+  }
+
+  if (stats.lowRatedCount >= 2) {
+    tips.push({
+      type: 'win',
+      title: 'Rating / Quality Gap',
+      detail: `${stats.lowRatedCount} Top ${stats.totalRanked} competitors are rated below 4.2★ (avg ${stats.avgRating}★). Shipping a fast 4.5★+ app can out-convert incumbents.`,
+    });
+  }
+
+  if (stats.stale180Count >= 2) {
+    tips.push({
+      type: 'win',
+      title: 'Stale Incumbents Detected',
+      detail: `${stats.stale180Count} ranking apps haven't been updated in 6+ months. Freshness and Android 14/15 polish will help you overtake them.`,
+    });
+  }
+
+  if (volumeScore < 35) {
+    tips.push({
+      type: 'warn',
+      title: 'Supporting Metadata Keyword',
+      detail: 'Search volume is modest — use this keyword in your Short Description (80 chars) or Long Description rather than spending your entire App Title on it.',
+    });
+  }
+
+  if (!tips.length && crackabilityScore >= 50) {
+    tips.push({
+      type: 'win',
+      title: 'Balanced Entry Point',
+      detail: `Difficulty is ${difficulty.score}/100 with solid search visibility. Pair this primary keyword with 2–3 live long-tail suggestions in your Short Description.`,
+    });
+  }
+
+  return tips.slice(0, 4);
+}
+
 /**
- * Analyzes a keyword for a specific country and language
+ * Analyzes a keyword for a specific country and language (uses shared cache + live long-tail probes)
  */
-export async function analyzeKeyword(term, { country = 'us', lang = 'en' } = {}) {
+export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloadedApps = null } = {}) {
   const cleanKeyword = String(term || '').trim();
   if (!cleanKeyword) {
     throw new Error('Keyword is required');
   }
 
-  const cacheKey = `kw:${cleanKeyword.toLowerCase()}:${country}:${lang}`;
+  const c = String(country || 'us').trim().toLowerCase();
+  const l = String(lang || 'en').trim().toLowerCase();
+  const cacheKey = `kw:${cleanKeyword.toLowerCase()}:${c}:${l}`;
   const cached = asoCache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < ASO_CACHE_TTL_MS) {
     return cached.data;
   }
 
-  // 1. Autocomplete suggestions & prefix testing
+  // 1. Live autocomplete probes + search candidates concurrently
   const prefix3 = cleanKeyword.slice(0, 3);
   const prefix5 = cleanKeyword.slice(0, 5);
 
-  const [exactSuggestions, prefix3Suggestions, prefix5Suggestions, searchCandidates] = await Promise.all([
-    gplay.suggest({ term: cleanKeyword, lang, country }).catch(() => []),
-    prefix3.length >= 2 ? gplay.suggest({ term: prefix3, lang, country }).catch(() => []) : [],
-    prefix5.length >= 4 ? gplay.suggest({ term: prefix5, lang, country }).catch(() => []) : [],
-    getSearchCandidates(cleanKeyword, { lang, country, num: 15 }),
+  const [exactSuggestions, spacedSuggestions, prefix3Suggestions, prefix5Suggestions, modFreeSuggestions, searchCandidates] = await Promise.all([
+    getSuggestCached(cleanKeyword, { lang: l, country: c }),
+    getSuggestCached(`${cleanKeyword} `, { lang: l, country: c }),
+    prefix3.length >= 2 ? getSuggestCached(prefix3, { lang: l, country: c }) : [],
+    prefix5.length >= 4 ? getSuggestCached(prefix5, { lang: l, country: c }) : [],
+    getSuggestCached(`${cleanKeyword} free`, { lang: l, country: c }),
+    Array.isArray(preloadedApps) && preloadedApps.length
+      ? Promise.resolve(preloadedApps)
+      : getSearchCandidates(cleanKeyword, { lang: l, country: c, num: 15 }),
   ]);
 
   if (!searchCandidates || !searchCandidates.length) {
-    const emptyResult = {
+    return {
       keyword: cleanKeyword,
-      country,
-      lang,
-      countryInfo: COUNTRY_NAMES[country] || { name: country.toUpperCase(), flag: '🌐' },
+      country: c,
+      lang: l,
+      countryInfo: COUNTRY_NAMES[c] || { name: c.toUpperCase(), flag: '🌐' },
       volume: { score: 10, ...computeVolumeMetadata(10) },
       difficulty: { score: 10, label: 'Very Easy', color: 'green', titleDensity: 0, installsBarrier: 0, ratingBarrier: 0 },
-      opportunity: classifyOpportunity(10, 10),
-      downloadEstimates: computeDownloadEstimates(50),
+      crackability: { score: 50, label: 'Unknown', color: 'gray' },
+      opportunity: classifyOpportunity(10, 10, 50),
+      downloadEstimates: computeDownloadEstimates(50, 50),
       rankedApps: [],
       suggestions: [],
-      stats: { totalRanked: 0, avgInstalls: 0, avgRating: 0, exactMatches: 0, broadMatches: 0, partialMatches: 0, noneMatches: 0 },
+      competitorKeywords: [],
+      recommendations: [],
+      stats: {
+        totalRanked: 0, avgInstalls: 0, medianInstalls: 0, avgRating: 0,
+        exactMatches: 0, broadMatches: 0, partialMatches: 0, noneMatches: 0,
+        under100kCount: 0, under500kCount: 0, over10mCount: 0, stale180Count: 0, lowRatedCount: 0, newcomerWinners: 0,
+      },
     };
-    return emptyResult;
   }
 
-  // 2. Fetch full detail for top 10 apps to guarantee rich stats (installs, rating, developer, dates)
+  // 2. Fetch full details for Top 10 using shared deduplicated cache (concurrency 6)
   const top10 = searchCandidates.slice(0, 10);
-  const detailedApps = await mapLimit(top10, 4, async (candidate) => {
-    try {
-      const full = await gplay.app({ appId: candidate.appId, lang, country });
+  const detailedApps = await mapLimit(top10, 6, async (candidate) => {
+    // Reuse if preloaded already contains full detail fields
+    if (candidate.minInstalls != null && candidate.updated != null && candidate.title) {
+      return candidate;
+    }
+    const full = await getAppDetailCached(candidate.appId, { lang: l, country: c });
+    if (full) {
       return {
         appId: candidate.appId,
         title: full.title || candidate.title || 'Unknown',
         developer: full.developer || candidate.developer || '—',
         icon: full.icon || candidate.icon || null,
         score: full.score != null ? parseFloat(Number(full.score).toFixed(2)) : (candidate.score || null),
+        reviews: full.reviews || 0,
         minInstalls: full.minInstalls || 0,
         maxInstalls: full.maxInstalls || 0,
         installs: full.installs || null,
         free: full.free != null ? full.free : true,
         priceText: full.priceText || (full.free ? 'Free' : null),
+        offersIAP: Boolean(full.offersIAP),
+        adSupported: Boolean(full.adSupported),
         updated: full.updated || null,
         released: full.released || null,
         genre: full.genre || null,
-        url: candidate.url || `https://play.google.com/store/apps/details?id=${encodeURIComponent(candidate.appId)}`,
-      };
-    } catch {
-      return {
-        appId: candidate.appId,
-        title: candidate.title || 'Unknown',
-        developer: candidate.developer || '—',
-        icon: candidate.icon || null,
-        score: candidate.score || null,
-        minInstalls: 0,
-        maxInstalls: 0,
-        installs: null,
-        free: true,
-        priceText: 'Free',
-        updated: null,
-        released: null,
-        genre: null,
+        summary: full.summary || '',
+        description: full.description || '',
         url: candidate.url || `https://play.google.com/store/apps/details?id=${encodeURIComponent(candidate.appId)}`,
       };
     }
+    return {
+      appId: candidate.appId,
+      title: candidate.title || 'Unknown',
+      developer: candidate.developer || '—',
+      icon: candidate.icon || null,
+      score: candidate.score || null,
+      reviews: 0,
+      minInstalls: 0,
+      maxInstalls: 0,
+      installs: null,
+      free: true,
+      priceText: 'Free',
+      offersIAP: false,
+      adSupported: false,
+      updated: null,
+      released: null,
+      genre: null,
+      summary: '',
+      description: '',
+      url: candidate.url || `https://play.google.com/store/apps/details?id=${encodeURIComponent(candidate.appId)}`,
+    };
   });
 
   const validApps = detailedApps.filter(Boolean);
+  const now = Date.now();
 
-  // 3. Compute Title Match breakdown
+  // 3. Title Match breakdown + per-app velocity/staleness
   let exactMatchCount = 0;
   let broadMatchCount = 0;
   let partialMatchCount = 0;
@@ -378,6 +381,13 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en' } = {})
     else if (matchType === 'partial') partialMatchCount++;
     else noneMatchCount++;
 
+    const daysSinceUpdate = daysSince(app.updated, now);
+    const ageDays = daysSince(app.released, now);
+    const installsNum = app.minInstalls || app.maxInstalls || 0;
+    const estDailyVel = (installsNum >= 500 && ageDays && ageDays >= 14)
+      ? Math.round((installsNum * 1.5) / ageDays)
+      : null;
+
     return {
       rank: index + 1,
       appId: app.appId,
@@ -385,140 +395,207 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en' } = {})
       developer: app.developer || '—',
       icon: app.icon || null,
       score: app.score != null ? Number(app.score).toFixed(1) : '—',
-      installs: app.minInstalls || app.maxInstalls || 0,
+      scoreNum: app.score != null ? Number(app.score) : 0,
+      reviews: app.reviews || 0,
+      installs: installsNum,
       installsText: app.installs || (app.minInstalls ? `${app.minInstalls.toLocaleString()}+` : '—'),
       free: app.free,
       priceText: app.priceText || (app.free ? 'Free' : null),
+      offersIAP: app.offersIAP,
+      adSupported: app.adSupported,
       updated: app.updated ? new Date(app.updated).toISOString().slice(0, 10) : null,
       released: app.released ? new Date(app.released).toISOString().slice(0, 10) : null,
+      daysSinceUpdate,
+      estDailyVel,
       matchType,
       url: app.url,
     };
   });
 
   // 4. Calculate Traffic Volume Score (0 - 100)
-  let suggestBonus = 30;
   const kwLower = cleanKeyword.toLowerCase();
-  if (prefix3Suggestions.some(s => s.toLowerCase() === kwLower)) {
-    suggestBonus = 95; // Suggested with just 3 chars = massive traffic
-  } else if (prefix5Suggestions.some(s => s.toLowerCase() === kwLower)) {
-    suggestBonus = 82; // Suggested with 5 chars = high traffic
-  } else if (exactSuggestions.length > 0) {
-    suggestBonus = 68; // Has exact suggestions
+  let suggestBonus = 25;
+  if (prefix3Suggestions.some(s => s.toLowerCase() === kwLower || s.toLowerCase().startsWith(kwLower))) {
+    suggestBonus = 95;
+  } else if (prefix5Suggestions.some(s => s.toLowerCase() === kwLower || s.toLowerCase().startsWith(kwLower))) {
+    suggestBonus = 84;
+  } else if (exactSuggestions.length >= 4) {
+    suggestBonus = 74;
+  } else if (exactSuggestions.length > 0 || spacedSuggestions.length > 0) {
+    suggestBonus = 60;
   }
 
-  // Calculate installs volume of top ranking apps
+  const sortedInstalls = rankedApps.map(a => a.installs || 0).sort((a, b) => a - b);
+  const medianInstalls = sortedInstalls.length ? sortedInstalls[Math.floor(sortedInstalls.length / 2)] : 0;
+  const maxInstalls = sortedInstalls.length ? sortedInstalls[sortedInstalls.length - 1] : 0;
   const avgInstalls = rankedApps.length
     ? rankedApps.reduce((acc, a) => acc + (a.installs || 0), 0) / rankedApps.length
     : 0;
 
-  let installVolumeScore = 20;
-  if (avgInstalls >= 50_000_000) installVolumeScore = 98;
-  else if (avgInstalls >= 10_000_000) installVolumeScore = 88;
-  else if (avgInstalls >= 1_000_000) installVolumeScore = 75;
-  else if (avgInstalls >= 500_000) installVolumeScore = 65;
-  else if (avgInstalls >= 100_000) installVolumeScore = 52;
-  else if (avgInstalls >= 10_000) installVolumeScore = 38;
+  let installVolumeScore = 18;
+  if (maxInstalls >= 50_000_000 || avgInstalls >= 20_000_000) installVolumeScore = 96;
+  else if (maxInstalls >= 10_000_000 || avgInstalls >= 5_000_000) installVolumeScore = 86;
+  else if (maxInstalls >= 1_000_000 || avgInstalls >= 500_000) installVolumeScore = 74;
+  else if (maxInstalls >= 500_000) installVolumeScore = 64;
+  else if (maxInstalls >= 100_000) installVolumeScore = 52;
+  else if (maxInstalls >= 10_000) installVolumeScore = 36;
 
-  // Single or double head keywords usually have higher volume
   const wordCount = cleanKeyword.split(/\s+/).length;
-  const structureScore = wordCount === 1 ? 85 : wordCount === 2 ? 75 : wordCount === 3 ? 55 : 40;
+  const structureScore = wordCount === 1 ? 85 : wordCount === 2 ? 75 : wordCount === 3 ? 58 : 42;
 
-  const rawTrafficScore = Math.round(
+  const volumeScore = Math.max(8, Math.min(99, Math.round(
     suggestBonus * 0.45 + installVolumeScore * 0.40 + structureScore * 0.15
-  );
-  const volumeScore = Math.max(8, Math.min(99, rawTrafficScore));
+  )));
   const volumeMeta = computeVolumeMetadata(volumeScore);
 
-  // 5. Calculate Difficulty Score (0 - 100)
+  // 5. Indie Foothold / SERP Crackability Stats
+  const top5 = rankedApps.slice(0, 5);
+  const under100kCount = rankedApps.filter(a => a.installs <= 100_000).length;
+  const under500kCount = rankedApps.filter(a => a.installs <= 500_000).length;
+  const over10mCount = rankedApps.filter(a => a.installs >= 10_000_000).length;
+  const top5Under100k = top5.filter(a => a.installs <= 100_000).length;
+  const top5Over10m = top5.filter(a => a.installs >= 10_000_000).length;
+  const stale180Count = rankedApps.filter(a => a.daysSinceUpdate != null && a.daysSinceUpdate >= 180).length;
+  const lowRatedCount = rankedApps.filter(a => a.scoreNum > 0 && a.scoreNum < 4.2).length;
+  const newcomerWinners = rankedApps.filter(a => {
+    const age = daysSince(a.released, now);
+    return age != null && age <= 730 && a.installs >= 1000;
+  }).length;
+
+  let crackabilityScore = 25 + top5Under100k * 15 + under100kCount * 8 + under500kCount * 4 + newcomerWinners * 10 - top5Over10m * 14;
+  if (medianInstalls >= 10_000_000) crackabilityScore -= 22;
+  else if (medianInstalls >= 10_000 && medianInstalls <= 1_000_000) crackabilityScore += 10;
+  if (top5Over10m >= 4 && under100kCount === 0) crackabilityScore = Math.min(crackabilityScore, 10);
+  crackabilityScore = Math.max(5, Math.min(99, Math.round(crackabilityScore)));
+
+  const crackability = {
+    score: crackabilityScore,
+    label: crackabilityScore >= 65 ? 'Crackable (Indie Friendly)' : crackabilityScore >= 38 ? 'Moderate Entry' : 'Mega-App Wall',
+    color: crackabilityScore >= 65 ? 'green' : crackabilityScore >= 38 ? 'yellow' : 'red',
+  };
+
+  // 6. Calculate Difficulty Score (0 - 100)
   const titleDensityScore = Math.round(
     ((exactMatchCount * 10 + broadMatchCount * 7 + partialMatchCount * 4) /
-      Math.max(rankedApps.length * 10, 1)) *
-      100
+      Math.max(rankedApps.length * 10, 1)) * 100
   );
 
-  let installsBarrierScore = 25;
-  if (avgInstalls >= 50_000_000) installsBarrierScore = 95;
-  else if (avgInstalls >= 10_000_000) installsBarrierScore = 85;
-  else if (avgInstalls >= 1_000_000) installsBarrierScore = 72;
-  else if (avgInstalls >= 100_000) installsBarrierScore = 55;
-  else if (avgInstalls >= 10_000) installsBarrierScore = 35;
+  let installsBarrierScore = 24;
+  if (medianInstalls >= 10_000_000) installsBarrierScore = 95;
+  else if (medianInstalls >= 1_000_000) installsBarrierScore = 80;
+  else if (medianInstalls >= 500_000) installsBarrierScore = 66;
+  else if (medianInstalls >= 100_000) installsBarrierScore = 50;
+  else if (medianInstalls >= 10_000) installsBarrierScore = 34;
 
-  const scoredApps = rankedApps.filter(a => parseFloat(a.score) > 0);
+  const scoredApps = rankedApps.filter(a => a.scoreNum > 0);
   const avgRating = scoredApps.length
-    ? scoredApps.reduce((acc, a) => acc + parseFloat(a.score), 0) / scoredApps.length
+    ? scoredApps.reduce((acc, a) => acc + a.scoreNum, 0) / scoredApps.length
     : 4.0;
-  const ratingBarrierScore = Math.round(Math.max(20, Math.min(100, (avgRating - 3.0) * 50)));
+  const ratingBarrierScore = Math.round(Math.max(15, Math.min(100, (avgRating - 3.0) * 52)));
 
-  const now = Date.now();
-  const daysSinceUpdateList = validApps
-    .map(a => (a.updated ? (now - new Date(a.updated).getTime()) / (1000 * 60 * 60 * 24) : 90))
-    .filter(d => !isNaN(d));
+  const daysSinceUpdateList = rankedApps
+    .map(a => (a.daysSinceUpdate != null ? a.daysSinceUpdate : 90));
   const avgDaysSinceUpdate = daysSinceUpdateList.length
     ? daysSinceUpdateList.reduce((acc, d) => acc + d, 0) / daysSinceUpdateList.length
     : 60;
+  const updateBarrierScore = avgDaysSinceUpdate < 30 ? 85 : avgDaysSinceUpdate < 90 ? 62 : 35;
 
-  const updateBarrierScore = avgDaysSinceUpdate < 30 ? 85 : avgDaysSinceUpdate < 90 ? 65 : 40;
-
-  const rawDifficulty = Math.round(
-    titleDensityScore * 0.45 +
-      installsBarrierScore * 0.35 +
-      ratingBarrierScore * 0.10 +
-      updateBarrierScore * 0.10
-  );
-  const difficultyScore = Math.max(10, Math.min(99, rawDifficulty));
+  const difficultyScore = Math.max(10, Math.min(99, Math.round(
+    titleDensityScore * 0.35 +
+    installsBarrierScore * 0.40 +
+    ratingBarrierScore * 0.15 +
+    updateBarrierScore * 0.10
+  )));
 
   let difficultyLabel = 'Easy';
   let difficultyColor = 'green';
-  if (difficultyScore >= 75) {
-    difficultyLabel = 'Very Hard';
-    difficultyColor = 'red';
-  } else if (difficultyScore >= 55) {
-    difficultyLabel = 'Competitive';
-    difficultyColor = 'orange';
-  } else if (difficultyScore >= 35) {
-    difficultyLabel = 'Moderate';
-    difficultyColor = 'yellow';
-  }
+  if (difficultyScore >= 75) { difficultyLabel = 'Very Hard'; difficultyColor = 'red'; }
+  else if (difficultyScore >= 55) { difficultyLabel = 'Competitive'; difficultyColor = 'orange'; }
+  else if (difficultyScore >= 35) { difficultyLabel = 'Moderate'; difficultyColor = 'yellow'; }
 
-  // 6. Opportunity & Strategy
-  const opportunity = classifyOpportunity(volumeScore, difficultyScore);
+  // 7. Opportunity & Realistic Download Estimates
+  const opportunity = classifyOpportunity(volumeScore, difficultyScore, crackabilityScore);
+  const downloadEstimates = computeDownloadEstimates(volumeMeta.dailySearchesAvg, crackabilityScore);
 
-  // 7. Estimated Downloads by Rank Tier
-  const downloadEstimates = computeDownloadEstimates(volumeMeta.dailySearchesAvg);
+  // 8. Live Play Store Autocomplete Long-Tail Suggestions (prioritize authentic live hits)
+  const liveSet = new Set(
+    [...exactSuggestions, ...spacedSuggestions, ...prefix5Suggestions, ...modFreeSuggestions]
+      .map(s => s.toLowerCase())
+  );
 
-  // 8. Long-Tail Keyword Suggestions
-  const suggestionList = [...new Set([
+  const liveSuggestions = [...new Set([
     ...exactSuggestions,
+    ...spacedSuggestions,
+    ...modFreeSuggestions,
     ...prefix5Suggestions,
-    `best ${cleanKeyword}`,
-    `free ${cleanKeyword}`,
-    `${cleanKeyword} app`,
-    `${cleanKeyword} 2026`,
   ])]
-    .filter(s => s && s.toLowerCase() !== kwLower && s.length < 35)
-    .slice(0, 10)
+    .filter(s => s && s.toLowerCase() !== kwLower && s.length < 42)
+    .slice(0, 12)
     .map(kw => {
-      const matchInPrefix = prefix3Suggestions.includes(kw) || prefix5Suggestions.includes(kw);
+      const lower = kw.toLowerCase();
+      const inEarlyPrefix = prefix3Suggestions.some(p => p.toLowerCase() === lower) ||
+        prefix5Suggestions.some(p => p.toLowerCase() === lower);
+      const inExact = exactSuggestions.some(p => p.toLowerCase() === lower);
       const approxScore = Math.round(
-        Math.max(15, Math.min(95, volumeScore * (matchInPrefix ? 0.9 : 0.75)))
+        Math.max(18, Math.min(96, volumeScore * (inEarlyPrefix ? 0.94 : inExact ? 0.85 : 0.72)))
       );
       return {
         term: kw,
         trafficScore: approxScore,
         trafficTier: computeVolumeMetadata(approxScore).tier,
+        isLive: liveSet.has(lower),
       };
     });
 
+  // 9. Competitor Title & Summary Keyword Cloud (aggregated across Top 10)
+  const compKwMap = new Map();
+  for (const app of validApps) {
+    const kws = extractMetadataKeywords({ title: app.title, summary: app.summary, description: '' });
+    for (const k of kws.slice(0, 10)) {
+      const key = k.term.toLowerCase();
+      if (key === kwLower) continue;
+      const prev = compKwMap.get(key) || { term: k.term, type: k.type, appsUsing: 0, weight: 0 };
+      prev.appsUsing += 1;
+      prev.weight += k.frequency;
+      compKwMap.set(key, prev);
+    }
+  }
+  const competitorKeywords = [...compKwMap.values()]
+    .filter(k => k.appsUsing >= 2 || k.weight >= 4)
+    .sort((a, b) => b.appsUsing - a.appsUsing || b.weight - a.weight)
+    .slice(0, 16);
+
+  const stats = {
+    totalRanked: rankedApps.length,
+    avgInstalls: Math.round(avgInstalls),
+    medianInstalls,
+    avgRating: parseFloat(avgRating.toFixed(2)),
+    exactMatches: exactMatchCount,
+    broadMatches: broadMatchCount,
+    partialMatches: partialMatchCount,
+    noneMatches: noneMatchCount,
+    under100kCount,
+    under500kCount,
+    over10mCount,
+    stale180Count,
+    lowRatedCount,
+    newcomerWinners,
+  };
+
+  const recommendations = buildAsoRecommendations({
+    cleanKeyword,
+    stats,
+    difficulty: { score: difficultyScore, label: difficultyLabel },
+    crackabilityScore,
+    volumeScore,
+  });
+
   const result = {
     keyword: cleanKeyword,
-    country,
-    lang,
-    countryInfo: COUNTRY_NAMES[country] || { name: country.toUpperCase(), flag: '🌐' },
-    volume: {
-      score: volumeScore,
-      ...volumeMeta,
-    },
+    country: c,
+    lang: l,
+    countryInfo: COUNTRY_NAMES[c] || { name: c.toUpperCase(), flag: '🌐' },
+    volume: { score: volumeScore, ...volumeMeta },
     difficulty: {
       score: difficultyScore,
       label: difficultyLabel,
@@ -527,77 +604,112 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en' } = {})
       installsBarrier: installsBarrierScore,
       ratingBarrier: ratingBarrierScore,
     },
+    crackability,
     opportunity,
     downloadEstimates,
-    stats: {
-      totalRanked: rankedApps.length,
-      avgInstalls: Math.round(avgInstalls),
-      avgRating: parseFloat(avgRating.toFixed(2)),
-      exactMatches: exactMatchCount,
-      broadMatches: broadMatchCount,
-      partialMatches: partialMatchCount,
-      noneMatches: noneMatchCount,
-    },
+    stats,
     rankedApps,
-    suggestions: suggestionList,
+    suggestions: liveSuggestions,
+    competitorKeywords,
+    recommendations,
   };
 
-  asoCache.set(cacheKey, {
-    cachedAt: Date.now(),
-    data: result,
-  });
-
+  asoCache.set(cacheKey, { cachedAt: Date.now(), data: result });
   return result;
 }
 
 /**
- * Compares a keyword across top global storefronts
+ * Compares 2–6 keywords side-by-side in one storefront for fast ASO keyword selection
  */
-export async function compareKeywordAcrossCountries(term, countryCodes = ['us', 'gb', 'in', 'pk', 'de', 'fr', 'br', 'jp']) {
+export async function compareKeywordsBatch(keywords, { country = 'us', lang = 'en' } = {}) {
+  const cleanList = [...new Set(
+    (Array.isArray(keywords) ? keywords : String(keywords || '').split(/[\n,]+/))
+      .map(k => String(k || '').trim())
+      .filter(k => k.length >= 2)
+  )].slice(0, 6);
+
+  if (!cleanList.length) {
+    throw new Error('Provide at least one keyword to compare');
+  }
+
+  const results = await mapLimit(cleanList, 3, async (kw) => {
+    const data = await analyzeKeyword(kw, { country, lang });
+    return {
+      keyword: data.keyword,
+      volumeScore: data.volume.score,
+      volumeTier: data.volume.tier,
+      searchesPerMonth: data.volume.searchesPerMonth,
+      difficultyScore: data.difficulty.score,
+      difficultyLabel: data.difficulty.label,
+      crackabilityScore: data.crackability.score,
+      crackabilityLabel: data.crackability.label,
+      opportunityScore: data.opportunity.score,
+      opportunityLabel: data.opportunity.label,
+      badgeClass: data.opportunity.badgeClass,
+      under100kCount: data.stats.under100kCount,
+      totalRanked: data.stats.totalRanked,
+      avgRating: data.stats.avgRating,
+      stale180Count: data.stats.stale180Count,
+      exactMatches: data.stats.exactMatches,
+      topApp: data.rankedApps[0] || null,
+    };
+  });
+
+  return {
+    country,
+    lang,
+    countryInfo: COUNTRY_NAMES[country] || { name: country.toUpperCase(), flag: '🌐' },
+    items: results.filter(Boolean).sort((a, b) => b.opportunityScore - a.opportunityScore),
+  };
+}
+
+/**
+ * Compares a keyword across top global storefronts (cached + enriched with Top-3 entry difficulty)
+ */
+export async function compareKeywordAcrossCountries(term, countryCodes = ['us', 'gb', 'de', 'in', 'pk', 'fr', 'br', 'jp']) {
   const cleanKeyword = String(term || '').trim();
   if (!cleanKeyword) throw new Error('Keyword is required');
+
+  const cacheKey = `cc:${cleanKeyword.toLowerCase()}:${countryCodes.join(',')}`;
+  const cached = countryCompareCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < ASO_CACHE_TTL_MS) {
+    return cached.data;
+  }
 
   const tasks = countryCodes.map(code => ({
     code,
     info: COUNTRY_NAMES[code] || { name: code.toUpperCase(), flag: '🌐' },
   }));
 
-  const results = await mapLimit(tasks, 4, async ({ code, info }) => {
+  const results = await mapLimit(tasks, 6, async ({ code, info }) => {
     try {
       const candidates = await getSearchCandidates(cleanKeyword, { country: code, lang: 'en', num: 3 });
-      const topAppId = candidates && candidates[0]?.appId ? candidates[0].appId : null;
-      let topApp = null;
+      const top3Details = await mapLimit(candidates.slice(0, 3), 3, async (c) => {
+        const detail = await getAppDetailCached(c.appId, { country: code, lang: 'en' });
+        return detail || c;
+      });
+      const valid = top3Details.filter(Boolean);
+      const first = valid[0] || null;
+      const top3Under100k = valid.filter(a => (a.minInstalls || 0) <= 100_000).length;
 
-      if (topAppId) {
-        try {
-          const detail = await gplay.app({ appId: topAppId, country: code, lang: 'en' });
-          topApp = {
-            appId: detail.appId,
-            title: detail.title,
-            developer: detail.developer,
-            icon: detail.icon,
-            score: detail.score != null ? Number(detail.score).toFixed(1) : '—',
-            installsText: detail.installs || (detail.minInstalls ? `${detail.minInstalls.toLocaleString()}+` : '—'),
-            titleMatch: classifyTitleMatch(detail.title, cleanKeyword),
-          };
-        } catch {
-          topApp = {
-            appId: topAppId,
-            title: candidates[0].title || 'App',
-            developer: candidates[0].developer || '—',
-            icon: candidates[0].icon || null,
-            score: candidates[0].score || '—',
-            installsText: '—',
-            titleMatch: classifyTitleMatch(candidates[0].title, cleanKeyword),
-          };
-        }
-      }
+      const topApp = first ? {
+        appId: first.appId,
+        title: first.title || 'App',
+        developer: first.developer || '—',
+        icon: first.icon || null,
+        score: first.score != null ? Number(first.score).toFixed(1) : '—',
+        minInstalls: first.minInstalls || 0,
+        installsText: first.installs || (first.minInstalls ? `${first.minInstalls.toLocaleString()}+` : '—'),
+        titleMatch: classifyTitleMatch(first.title, cleanKeyword),
+      } : null;
 
       return {
         country: code,
         countryName: info.name,
         flag: info.flag,
         topApp,
+        top3Under100k,
+        entrySignal: top3Under100k >= 2 ? 'Easy' : top3Under100k === 1 ? 'Open' : 'Hard',
       };
     } catch {
       return {
@@ -605,11 +717,15 @@ export async function compareKeywordAcrossCountries(term, countryCodes = ['us', 
         countryName: info.name,
         flag: info.flag,
         topApp: null,
+        top3Under100k: 0,
+        entrySignal: '—',
       };
     }
   });
 
-  return results.filter(Boolean);
+  const clean = results.filter(Boolean);
+  countryCompareCache.set(cacheKey, { cachedAt: Date.now(), data: clean });
+  return clean;
 }
 
 /**
@@ -637,7 +753,6 @@ export function extractMetadataKeywords(app) {
       const w = validTokens[i];
       wordCounts.set(w, (wordCounts.get(w) || 0) + weight);
 
-      // Bigrams (2-word phrases)
       if (i < validTokens.length - 1) {
         const next = validTokens[i + 1];
         if (!STOP_WORDS.has(next)) {
@@ -649,8 +764,6 @@ export function extractMetadataKeywords(app) {
   }
 
   const results = [];
-
-  // Top single words
   for (const [word, count] of wordCounts.entries()) {
     if (count >= 2) {
       results.push({
@@ -662,7 +775,6 @@ export function extractMetadataKeywords(app) {
     }
   }
 
-  // Top bigrams
   for (const [phrase, count] of bigramCounts.entries()) {
     if (count >= 2) {
       results.push({

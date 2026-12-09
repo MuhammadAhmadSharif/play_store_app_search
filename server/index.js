@@ -3,8 +3,15 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import gplay from 'google-play-scraper';
-import { analyzeKeyword, compareKeywordAcrossCountries, extractMetadataKeywords } from './aso.js';
+import { analyzeKeyword, compareKeywordAcrossCountries, compareKeywordsBatch, extractMetadataKeywords } from './aso.js';
 import { searchAppsWithRelevance } from './searchService.js';
+import { getAppDetailCached, getSuggestCached, getCacheStats } from './cache.js';
+import {
+  listTrendingPresets,
+  buildTrendingPlan,
+  scanTrendingBatch,
+  runBoundedTrendingDiscovery,
+} from './trendingService.js';
 import {
   listNichePacks,
   expandSeedToCandidates,
@@ -926,14 +933,14 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-// Autocomplete suggestions
+// Autocomplete suggestions (cached)
 app.get('/api/suggest', async (req, res) => {
   try {
     const { q = '', lang = 'en', country = 'us' } = req.query;
     const term = q.trim();
     if (term.length < 2) return res.json([]);
 
-    const results = await gplay.suggest({ term, lang, country });
+    const results = await getSuggestCached(term, { lang, country });
     res.json(Array.isArray(results) ? results.slice(0, 8) : []);
   } catch (err) {
     console.error('Suggest error:', err.message);
@@ -941,12 +948,56 @@ app.get('/api/suggest', async (req, res) => {
   }
 });
 
-// Trending discovery sources
+// Cache diagnostics
+app.get('/api/cache-stats', (_req, res) => {
+  res.json(getCacheStats());
+});
+
+// Trending discovery presets & chunked live scan endpoints
+app.get('/api/trending/presets', (_req, res) => {
+  res.json({ presets: listTrendingPresets() });
+});
+
+app.get('/api/trending/plan', (req, res) => {
+  const { focus = 'utilities', depth = 'quick', country = 'us', customKeywords = '' } = req.query;
+  res.json(buildTrendingPlan({ focus, depth, country, customKeywords }));
+});
+
+app.post('/api/trending/batch', async (req, res) => {
+  try {
+    const {
+      sources = [],
+      daysBack = 90,
+      minRating = 0,
+      minInstalls = 0,
+      maxResults = 8,
+      lang = 'en',
+      seenAppIds = [],
+    } = req.body || {};
+
+    const result = await scanTrendingBatch({
+      sources,
+      daysBack,
+      minRating,
+      minInstalls,
+      maxResults,
+      lang,
+      seenAppIds,
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Trending batch error:', err.message);
+    res.status(500).json({ error: err.message || 'Trending batch failed' });
+  }
+});
+
+// Trending discovery sources (legacy compatibility)
 app.get('/api/trending-categories', (_req, res) => {
   res.json({
     categories: TRENDING_CATEGORIES,
     keywords: TRENDING_KEYWORDS,
     countries: TRENDING_COUNTRIES,
+    presets: listTrendingPresets(),
   });
 });
 
@@ -968,108 +1019,31 @@ app.get('/api/trending-cache-status', (req, res) => {
   });
 });
 
-// Auto-discover trending and recently released apps across categories + keywords
+// Fast bounded auto-discover trending apps (safe against server timeouts)
 app.get('/api/trending-discovery', async (req, res) => {
   try {
     const params = normalizeTrendingParams(req.query);
-    const key = cacheKeyForTrending(params);
+    const focus = String(req.query.focus || 'utilities').trim();
+    const depth = String(req.query.depth || 'quick').trim();
+    const key = cacheKeyForTrending({ ...params, focus, depth });
     const cached = getTrendingCacheEntry(key);
 
     if (cached) {
       return res.json(cached.response);
     }
 
-    const { daysBack, minRating, minInstalls, maxResults, country, lang } = params;
-    const countries = countriesForTrending(country);
-    const sourceTasks = [
-      ...countries.flatMap(sourceCountry => TRENDING_CATEGORIES.map(category => ({
-        type: 'category',
-        source: category,
-        country: sourceCountry,
-        run: () => gplay.list({
-          category: categoryValue(category),
-          collection: gplay.collection.TOP_FREE,
-          num: maxResults,
-          lang,
-          ...countryOption(sourceCountry),
-        }).then(items => items.map(item => ({ ...item, _sourceCountry: sourceCountry }))),
-      }))),
-      ...countries.flatMap(sourceCountry => TRENDING_KEYWORDS.map(keyword => ({
-        type: 'keyword',
-        source: keyword,
-        country: sourceCountry,
-        run: () => gplay.search({
-          term: keyword,
-          num: maxResults,
-          sort: gplay.sort.NEWEST,
-          lang,
-          ...countryOption(sourceCountry),
-        }).then(items => items.map(item => ({ ...item, _sourceCountry: sourceCountry }))),
-      }))),
-    ];
-
-    const settled = await runLimitedBatches(sourceTasks, 6, task => task.run(), 300);
-    const candidateBatches = [];
-
-    settled.forEach((result, index) => {
-      if (result.status === 'fulfilled') {
-        candidateBatches.push(Array.isArray(result.value) ? result.value : []);
-        return;
-      }
-
-      const task = sourceTasks[index];
-      console.error(
-        `Trending ${task.type} failed (${task.source}, ${task.country || 'default country'}):`,
-        result.reason?.message || result.reason
-      );
+    const response = await runBoundedTrendingDiscovery({
+      focus,
+      depth,
+      country: params.country || 'us',
+      daysBack: params.daysBack,
+      minRating: params.minRating,
+      minInstalls: params.minInstalls,
+      maxResults: params.maxResults,
+      lang: params.lang,
     });
 
-    const candidates = uniqueByAppId(candidateBatches);
-    const detailed = await mapLimit(candidates, 4, async (candidate) => {
-      try {
-        return await gplay.app({
-          appId: candidate.appId,
-          lang,
-          ...countryOption(candidate._sourceCountry || countries[0]),
-        });
-      } catch {
-        return candidate;
-      }
-    });
-
-    let apps = detailed
-      .map(pickUseful)
-      .filter(Boolean)
-      .filter(app => isReleasedWithinDays(app, daysBack))
-      .filter(app => (app.score || 0) >= minRating)
-      .filter(app => (app.minInstalls || app.maxInstalls || 0) >= minInstalls);
-
-    apps = apps.sort((a, b) => {
-      const scoreDiff = scoreForTrending(b) - scoreForTrending(a);
-      if (scoreDiff !== 0) return scoreDiff;
-
-      const bDate = b.released ? new Date(b.released).getTime() : 0;
-      const aDate = a.released ? new Date(a.released).getTime() : 0;
-      return bDate - aDate;
-    });
-
-    const response = {
-      total: apps.length,
-      sources: {
-        categories: TRENDING_CATEGORIES.length,
-        keywords: TRENDING_KEYWORDS.length,
-        countries: countries.length,
-        countryScope: country || 'default',
-        scans: sourceTasks.length,
-      },
-      apps,
-    };
-
-    trendingCache.set(key, {
-      cachedAt: Date.now(),
-      response,
-    });
-
+    trendingCache.set(key, { cachedAt: Date.now(), response });
     res.json(response);
   } catch (err) {
     console.error('Trending discovery error:', err.message);
@@ -1077,12 +1051,15 @@ app.get('/api/trending-discovery', async (req, res) => {
   }
 });
 
-// App detail by ID
+// App detail by ID (cached)
 app.get('/api/app/:appId', async (req, res) => {
   try {
     const { appId } = req.params;
     const { lang = 'en', country = 'us' } = req.query;
-    const result = await gplay.app({ appId, lang, country });
+    const result = await getAppDetailCached(appId, { lang, country });
+    if (!result) {
+      return res.status(404).json({ error: 'App not found' });
+    }
     const appData = pickUseful(result);
     if (appData) {
       appData.description = result.description || null;
@@ -1185,6 +1162,22 @@ app.get('/api/keyword-analysis', async (req, res) => {
   } catch (err) {
     console.error('Keyword analysis error:', err.message);
     res.status(500).json({ error: err.message || 'Keyword analysis failed' });
+  }
+});
+
+// ASO Batch Keyword Comparison (2-6 keywords side-by-side)
+app.get('/api/keyword-compare', async (req, res) => {
+  try {
+    const { q = '', country = 'us', lang = 'en' } = req.query;
+    const raw = String(q || '').trim();
+    if (!raw) {
+      return res.status(400).json({ error: 'Comma-separated keywords required (q param)' });
+    }
+    const comparison = await compareKeywordsBatch(raw, { country, lang });
+    res.json(comparison);
+  } catch (err) {
+    console.error('Keyword batch compare error:', err.message);
+    res.status(500).json({ error: err.message || 'Keyword comparison failed' });
   }
 });
 
