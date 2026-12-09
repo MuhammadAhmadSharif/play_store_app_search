@@ -16,7 +16,8 @@
     <span class="logo-text">Play<strong>Explorer</strong></span>
   </div>
   <nav class="sidebar-nav">
-    <button class="nav-item active" data-tab="search"><span class="nav-icon">⌕</span> Search</button>
+    <button class="nav-item active" data-tab="ideas"><span class="nav-icon">💡</span> App Ideas</button>
+    <button class="nav-item" data-tab="search"><span class="nav-icon">⌕</span> Search</button>
     <button class="nav-item" data-tab="keywords"><span class="nav-icon">📊</span> Keyword ASO</button>
     <button class="nav-item" data-tab="trending"><span class="nav-icon">↯</span> Trending</button>
     <button class="nav-item" data-tab="top"><span class="nav-icon">↑</span> Top Charts</button>
@@ -31,7 +32,7 @@
 <main class="main">
   <header class="topbar">
     <button class="menu-toggle" id="menuToggle">☰</button>
-    <div class="topbar-title" id="topbarTitle">Search Apps</div>
+    <div class="topbar-title" id="topbarTitle">Organic App Idea Finder</div>
     <div class="topbar-lang">
       <select id="globalLang">
         <option value="en">🌐 EN</option>
@@ -46,8 +47,110 @@
     </div>
   </header>
 
+  <!-- ORGANIC APP IDEA FINDER TAB (ZERO API KEY) -->
+  <section class="tab-panel active" id="tab-ideas">
+    <div class="filter-bar">
+      <div class="hint-bar">
+        <span class="hint-icon">💡</span>
+        <span>
+          <strong>100% Live Google Play Market Research (No AI API Key Needed)</strong> — Finds <strong>Green Ocean</strong> app ideas with real demand, weak/stale competitors, and indie apps already ranking in Top 8 (like <em>Ebook Converter</em> &amp; <em>Speed Camera Detector</em>), while automatically rejecting dead 100M+ walls (like <em>QR Scanner</em> &amp; <em>Video Downloader</em>).
+        </span>
+      </div>
+
+      <div class="idea-controls-grid">
+        <!-- Box 1: Validate OR Expand Any Topic -->
+        <div class="idea-control-card">
+          <div class="filter-section-label">1. Test Your Idea or Expand a Topic (Live Autocomplete)</div>
+          <div class="search-row">
+            <input class="search-input" id="ideaSeedInput" type="text" autocomplete="off"
+              placeholder="Enter an app idea (e.g. heic converter) or broad topic (e.g. converter, detector, meter, tracker)..." />
+            <div class="country-select-wrap" style="min-width:145px">
+              <select id="ideaCountry" class="search-select">
+                <option value="us" selected>🇺🇸 United States</option>
+                <option value="gb">🇬🇧 United Kingdom</option>
+                <option value="de">🇩🇪 Germany</option>
+                <option value="ca">🇨🇦 Canada</option>
+                <option value="au">🇦🇺 Australia</option>
+                <option value="fr">🇫🇷 France</option>
+                <option value="es">🇪🇸 Spain</option>
+                <option value="it">🇮🇹 Italy</option>
+                <option value="in">🇮🇳 India</option>
+                <option value="pk">🇵🇰 Pakistan</option>
+                <option value="br">🇧🇷 Brazil</option>
+                <option value="sa">🇸🇦 Saudi Arabia</option>
+                <option value="ae">🇦🇪 UAE</option>
+                <option value="tr">🇹🇷 Turkey</option>
+              </select>
+            </div>
+          </div>
+          <div class="idea-btn-row">
+            <button class="btn-primary" id="ideaValidateBtn">Test Single Idea + Blueprint</button>
+            <button class="btn-outline idea-btn-secondary" id="ideaExpandBtn">🔍 Expand Topic into 10 Ideas</button>
+            <label class="idea-toggle-inline">
+              <input type="checkbox" id="ideaSkipDead" checked />
+              <span>Skip Dead Traps (QR / Video Downloader / VPN)</span>
+            </label>
+          </div>
+          <div class="quick-ids" style="margin-top:4px">
+            <span class="preset-label">Quick topics:</span>
+            <button class="chip" onclick="quickExpandIdea('converter')">converter</button>
+            <button class="chip" onclick="quickExpandIdea('detector')">detector</button>
+            <button class="chip" onclick="quickExpandIdea('meter')">meter</button>
+            <button class="chip" onclick="quickExpandIdea('tracker')">tracker</button>
+            <button class="chip" onclick="quickExpandIdea('remote')">remote</button>
+            <button class="chip" onclick="quickExpandIdea('ocr')">ocr</button>
+            <button class="chip chip-action" onclick="runIdeaBenchmark()">⚡ Compare Winners vs Dead Demo</button>
+          </div>
+        </div>
+
+        <!-- Box 2: 1-Click Niche Pack Scout -->
+        <div class="idea-control-card">
+          <div class="filter-section-label">2. One-Click Organic Niche Pack Scout</div>
+          <div class="idea-pack-grid" id="ideaPackGrid">
+            <!-- Populated from /api/ideas/packs -->
+          </div>
+          <div class="idea-btn-row" style="margin-top:4px">
+            <div class="filter-group" style="min-width:110px">
+              <select id="ideaScanLimit">
+                <option value="6">Scan 6 ideas (fast)</option>
+                <option value="10" selected>Scan 10 ideas</option>
+                <option value="12">Scan 12 ideas</option>
+              </select>
+            </div>
+            <button class="btn-primary" id="ideaScoutPackBtn">🚀 Scout Selected Pack</button>
+            <button class="btn-outline idea-stop-btn" id="ideaStopBtn" style="display:none">⏹ Stop Scan</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress & Filter Bar -->
+      <div class="idea-status-bar" id="ideaStatusBar" style="display:none">
+        <div class="idea-status-left">
+          <div class="progress-track"><div class="progress-bar" id="ideaProgressBar"></div></div>
+          <span id="ideaStatusText">Ready to scout organic app ideas.</span>
+        </div>
+        <div class="idea-filter-pills" id="ideaFilterPills">
+          <button class="chip active-filter" data-filter="all" onclick="setIdeaVerdictFilter('all')">All</button>
+          <button class="chip" data-filter="BUILD" onclick="setIdeaVerdictFilter('BUILD')">🟢 Build This</button>
+          <button class="chip" data-filter="PROMISING" onclick="setIdeaVerdictFilter('PROMISING')">🔵 Promising</button>
+          <button class="chip" data-filter="AVOID" onclick="setIdeaVerdictFilter('AVOID')">🔴 Avoid / Dead</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="results-area" id="ideaResults">
+      <div class="empty-state" style="height:auto;padding:2.5rem 1rem">
+        <div class="empty-icon">💡</div>
+        <p style="font-size:15px;color:var(--text);font-weight:500">Find Your Next 20–50+ Organic Downloads/Day Android App</p>
+        <p class="empty-sub" style="max-width:560px;text-align:center;line-height:1.6">
+          Click <strong>Scout Selected Pack</strong> to discover proven utility niches, enter any topic to expand live Google Play searches, or click <strong>⚡ Compare Winners vs Dead Demo</strong> to see how our live algorithm scores <em>Ebook Converter</em> &amp; <em>Speed Camera Detector</em> vs <em>QR Scanner</em> &amp; <em>Video Downloader</em>.
+        </p>
+      </div>
+    </div>
+  </section>
+
   <!-- SEARCH TAB -->
-  <section class="tab-panel active" id="tab-search">
+  <section class="tab-panel" id="tab-search">
     <div class="filter-bar">
 
       <div class="search-row">

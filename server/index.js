@@ -5,6 +5,13 @@ import { fileURLToPath } from 'url';
 import gplay from 'google-play-scraper';
 import { analyzeKeyword, compareKeywordAcrossCountries, extractMetadataKeywords } from './aso.js';
 import { searchAppsWithRelevance } from './searchService.js';
+import {
+  listNichePacks,
+  expandSeedToCandidates,
+  evaluateIdeaNiche,
+  generateIdeaBlueprint,
+  discoverIdeas,
+} from './ideaEngine.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1216,6 +1223,91 @@ app.get('/api/app-keywords/:appId', async (req, res) => {
   } catch (err) {
     console.error('App keywords error:', err.message);
     res.status(500).json({ error: err.message || 'Could not extract keywords' });
+  }
+});
+
+// ─── Organic App Idea Finder (Zero AI API Key — 100% Live Play Store Data) ──
+
+// List curated niche packs
+app.get('/api/ideas/packs', (_req, res) => {
+  res.json({ packs: listNichePacks() });
+});
+
+// Expand a user seed topic via Google Play Autocomplete into real candidate app ideas
+app.get('/api/ideas/expand', async (req, res) => {
+  try {
+    const { seed = '', country = 'us', lang = 'en', limit = '10', skipDeadTraps = 'true' } = req.query;
+    const cleanSeed = String(seed).trim();
+    if (!cleanSeed) {
+      return res.status(400).json({ error: 'Seed topic is required (seed param)' });
+    }
+    const result = await expandSeedToCandidates(cleanSeed, {
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+      limit: parseInt(limit, 10) || 10,
+      skipDeadTraps: skipDeadTraps !== 'false',
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Idea seed expand error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not expand seed topic' });
+  }
+});
+
+// Evaluate a single app idea / keyword for organic download potential
+app.get('/api/ideas/evaluate', async (req, res) => {
+  try {
+    const { q = '', country = 'us', lang = 'en' } = req.query;
+    const keyword = String(q).trim();
+    if (!keyword) {
+      return res.status(400).json({ error: 'App idea keyword is required (q param)' });
+    }
+    const evaluation = await evaluateIdeaNiche(keyword, {
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+    });
+    res.json(evaluation);
+  } catch (err) {
+    console.error('Idea evaluation error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not evaluate app idea' });
+  }
+});
+
+// Deep Competitor Review Pain-Point Mining + Build Blueprint & ASO Launch Kit
+app.get('/api/ideas/blueprint', async (req, res) => {
+  try {
+    const { q = '', country = 'us', lang = 'en' } = req.query;
+    const keyword = String(q).trim();
+    if (!keyword) {
+      return res.status(400).json({ error: 'App idea keyword is required (q param)' });
+    }
+    const blueprint = await generateIdeaBlueprint(keyword, {
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+    });
+    res.json(blueprint);
+  } catch (err) {
+    console.error('Idea blueprint error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not generate build blueprint' });
+  }
+});
+
+// Full batch organic idea discovery across a pack or custom seed
+app.get('/api/ideas/discover', async (req, res) => {
+  try {
+    const { pack = 'quick_mix', seed = '', country = 'us', lang = 'en', limit = '10', skipDeadTraps = 'true' } = req.query;
+    const result = await discoverIdeas({
+      pack: String(pack || 'quick_mix').trim(),
+      seed: String(seed || '').trim(),
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+      limit: parseInt(limit, 10) || 10,
+      skipDeadTraps: skipDeadTraps !== 'false',
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Idea discovery error:', err.message);
+    res.status(500).json({ error: err.message || 'Idea discovery failed' });
   }
 });
 

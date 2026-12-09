@@ -83,6 +83,11 @@ play-explorer/
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| GET | `/api/ideas/packs` | Curated organic utility niche packs (no AI key required) |
+| GET | `/api/ideas/expand?seed=` | Expand any topic via Play Store Autocomplete into candidate app ideas |
+| GET | `/api/ideas/evaluate?q=` | Live organic opportunity score (Demand, SERP Crackability, Competitor Weakness) |
+| GET | `/api/ideas/blueprint?q=` | Competitor 1–3★ review pain-point mining + MVP & ASO Launch Kit |
+| GET | `/api/ideas/discover` | Batch scout a niche pack or expanded seed sorted by Organic Win Score |
 | GET | `/api/search` | Search or browse apps |
 | GET | `/api/app/:appId` | Full app detail (includes `released` date) |
 | GET | `/api/top` | Top charts |

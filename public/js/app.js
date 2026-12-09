@@ -572,7 +572,10 @@ async function openDetail(appId) {
     body.innerHTML=detailView(data);
   } catch(e) { body.innerHTML=`<div class="error-state">⚠ ${e.message}</div>`; }
 }
-function closeModal(){ document.getElementById('modalOverlay').classList.remove('open'); }
+function closeModal(){
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.querySelector('#modalOverlay .modal')?.classList.remove('modal-wide');
+}
 
 async function loadSimilar(appId) {
   const extra=document.getElementById('detail-extra');
@@ -613,6 +616,7 @@ function clearDates() {
 
 /* ── Tabs ───────────────────────────────────────────── */
 const tabTitles={
+  ideas: 'Organic App Idea Finder',
   search: 'Search Apps',
   keywords: 'Keyword ASO & Volume Intelligence',
   trending: 'Trending Discovery',
@@ -996,15 +1000,589 @@ async function loadCountryComparison(keyword) {
   }
 }
 
+/* ── Organic App Idea Finder (Zero AI API Key) ──────── */
+const ideaState = {
+  packs: [],
+  selectedPack: 'quick_mix',
+  ideas: [],
+  skippedTraps: [],
+  filter: 'all',
+  scanning: false,
+  scanToken: 0,
+  sourceLabel: '',
+};
+
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escJs(str) {
+  return String(str == null ? '' : str)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;');
+}
+
+function scoreColorClass(score) {
+  if (score >= 70) return 'green';
+  if (score >= 52) return 'blue';
+  if (score >= 35) return 'yellow';
+  return 'red';
+}
+
+async function loadIdeaPacks() {
+  const grid = document.getElementById('ideaPackGrid');
+  if (!grid) return;
+  try {
+    const data = await fetchJson(`${API}/api/ideas/packs`);
+    ideaState.packs = data.packs || [];
+    renderIdeaPacks();
+  } catch (_) {
+    grid.innerHTML = `<div style="font-size:12px;color:var(--text3)">Could not load niche packs.</div>`;
+  }
+}
+
+function renderIdeaPacks() {
+  const grid = document.getElementById('ideaPackGrid');
+  if (!grid) return;
+  grid.innerHTML = ideaState.packs.map(p => `
+    <button type="button" class="pack-card ${p.id === ideaState.selectedPack ? 'selected' : ''}"
+      onclick="selectIdeaPack('${escJs(p.id)}')" title="${escHtml(p.description)}">
+      <div class="pack-card-top">
+        <span>${p.icon || '💡'} ${escHtml(p.name)}</span>
+        <span class="pack-card-count">${p.count}</span>
+      </div>
+      <div class="pack-card-desc">${escHtml(p.description)}</div>
+    </button>
+  `).join('');
+}
+
+window.selectIdeaPack = function(packId) {
+  ideaState.selectedPack = packId;
+  renderIdeaPacks();
+};
+
+window.setIdeaVerdictFilter = function(filter) {
+  ideaState.filter = filter;
+  document.querySelectorAll('#ideaFilterPills .chip').forEach(btn => {
+    btn.classList.toggle('active-filter', btn.dataset.filter === filter);
+  });
+  renderIdeaResults();
+};
+
+function setIdeaProgress(pct, text, scanning = false) {
+  const barWrap = document.getElementById('ideaStatusBar');
+  const bar = document.getElementById('ideaProgressBar');
+  const txt = document.getElementById('ideaStatusText');
+  const stopBtn = document.getElementById('ideaStopBtn');
+  const scoutBtn = document.getElementById('ideaScoutPackBtn');
+  const expandBtn = document.getElementById('ideaExpandBtn');
+  const valBtn = document.getElementById('ideaValidateBtn');
+
+  if (barWrap) barWrap.style.display = 'flex';
+  if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+  if (txt) txt.textContent = text;
+  if (stopBtn) stopBtn.style.display = scanning ? 'inline-block' : 'none';
+  if (scoutBtn) scoutBtn.disabled = scanning;
+  if (expandBtn) expandBtn.disabled = scanning;
+  if (valBtn) valBtn.disabled = scanning;
+}
+
+function stopIdeaScan() {
+  ideaState.scanToken++;
+  ideaState.scanning = false;
+  setIdeaProgress(100, `Scan stopped. Showing ${ideaState.ideas.length} evaluated ideas.`, false);
+}
+
+function renderIdeaCard(idea) {
+  const scColor = scoreColorClass(idea.organicScore);
+  const demColor = scoreColorClass(idea.demandScore);
+  const crkColor = scoreColorClass(idea.crackabilityScore);
+  const wkColor = scoreColorClass(idea.weaknessScore);
+  const verdictCode = idea.verdict?.code || 'RISKY';
+  const wins = idea.signals?.wins || [];
+  const risks = idea.signals?.risks || [];
+  const top5 = (idea.competitors || []).slice(0, 4);
+
+  const compHtml = top5.map(c => `
+    <div class="idea-comp-mini" onclick="openDetail('${escJs(c.appId)}')" title="Click to inspect ${escHtml(c.title)}">
+      <div class="idea-comp-mini-left">
+        <span style="font-family:var(--mono);color:var(--text3);font-size:10px">#${c.rank}</span>
+        ${c.icon ? `<img src="${escHtml(c.icon)}" alt="" onerror="this.style.display='none'"/>` : ''}
+        <span class="idea-comp-mini-name">${escHtml(c.title)}</span>
+      </div>
+      <div class="idea-comp-mini-meta">
+        <span style="color:${(c.minInstalls || 0) <= 100000 ? 'var(--accent)' : ((c.minInstalls || 0) >= 10000000 ? 'var(--red)' : 'var(--text2)')}">${escHtml(c.installsText || fmtInstalls(c.minInstalls))}</span>
+        <span style="color:${c.score > 0 && c.score < 4.2 ? 'var(--orange)' : 'var(--yellow)'}">${c.score ? c.score.toFixed(1) + '★' : '—'}</span>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="idea-card verdict-${verdictCode}">
+      <div class="idea-card-header">
+        <div>
+          <div class="idea-card-title">${escHtml(idea.ideaTitle)}</div>
+          <div class="idea-card-kw">Query: "${escHtml(idea.keyword)}" · ${idea.countryInfo?.flag || '🌐'} ${(idea.country || 'us').toUpperCase()}</div>
+        </div>
+        <div class="idea-score-pill" title="Organic Win Score (0-100)">
+          <div class="idea-score-num ${scColor}">${idea.organicScore}</div>
+          <div class="idea-score-sub">Win Score</div>
+        </div>
+      </div>
+
+      <div class="idea-verdict-row">
+        <span class="badge ${idea.verdict?.badgeClass || 'badge-gray'}" style="font-size:11px;padding:3px 9px">${escHtml(idea.verdict?.label || 'Evaluated')}</span>
+        <span class="idea-est-daily" title="${escHtml(idea.estimatedDaily?.note || '')}">Est. Indie: <strong>${escHtml(idea.estimatedDaily?.label || '—')}</strong></span>
+      </div>
+
+      <div class="idea-bars">
+        <div class="idea-bar-item">
+          <div class="idea-bar-top"><span>Demand</span><strong>${idea.demandScore}</strong></div>
+          <div class="idea-mini-track"><div class="idea-mini-fill ${demColor}" style="width:${idea.demandScore}%"></div></div>
+        </div>
+        <div class="idea-bar-item">
+          <div class="idea-bar-top"><span>Crackable</span><strong>${idea.crackabilityScore}</strong></div>
+          <div class="idea-mini-track"><div class="idea-mini-fill ${crkColor}" style="width:${idea.crackabilityScore}%"></div></div>
+        </div>
+        <div class="idea-bar-item">
+          <div class="idea-bar-top"><span>Weak Comp</span><strong>${idea.weaknessScore}</strong></div>
+          <div class="idea-mini-track"><div class="idea-mini-fill ${wkColor}" style="width:${idea.weaknessScore}%"></div></div>
+        </div>
+      </div>
+
+      <div class="idea-stats-row">
+        <div class="stat-box">
+          <div class="stat-label">≤100K Top8</div>
+          <div class="stat-value ${idea.stats.under100kCount >= 2 ? 'green' : ''}">${idea.stats.under100kCount}/${idea.stats.totalAnalyzed}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Avg Rating</div>
+          <div class="stat-value yellow">${idea.stats.avgRating || '—'}★</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Stale 6m+</div>
+          <div class="stat-value">${idea.stats.stale180Count}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Median Inst</div>
+          <div class="stat-value">${fmtInstalls(idea.stats.medianInstalls)}</div>
+        </div>
+      </div>
+
+      <div class="idea-signals">
+        ${wins.slice(0, 2).map(w => `<div class="signal-win">${escHtml(w)}</div>`).join('')}
+        ${risks.slice(0, 2).map(r => `<div class="signal-risk">${escHtml(r)}</div>`).join('')}
+      </div>
+
+      ${compHtml ? `
+        <div class="idea-comp-strip">
+          <div class="idea-comp-strip-title">Top 4 Play Store Competitors (Installs · Rating)</div>
+          ${compHtml}
+        </div>
+      ` : ''}
+
+      <div class="idea-card-actions">
+        <button class="btn-accent" onclick="openIdeaBlueprint('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')">
+          🛠 Build Blueprint &amp; Pain Points
+        </button>
+        <button class="btn-outline" style="flex:0 0 auto" onclick="quickAnalyzeKeyword('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')">
+          📊 ASO
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderIdeaResults() {
+  const out = document.getElementById('ideaResults');
+  if (!out) return;
+
+  const all = [...ideaState.ideas].sort((a, b) => b.organicScore - a.organicScore);
+  const filtered = all.filter(item => {
+    if (ideaState.filter === 'all') return true;
+    if (ideaState.filter === 'AVOID') return ['AVOID', 'LOW_DEMAND'].includes(item.verdict?.code);
+    return item.verdict?.code === ideaState.filter;
+  });
+
+  const buildCount = all.filter(i => i.verdict?.code === 'BUILD').length;
+  const promCount = all.filter(i => i.verdict?.code === 'PROMISING').length;
+  const avoidCount = all.filter(i => ['AVOID', 'LOW_DEMAND'].includes(i.verdict?.code)).length;
+  const best = all[0];
+
+  const skippedHtml = ideaState.skippedTraps.length
+    ? `<div class="hint-bar" style="margin-bottom:14px;background:rgba(255,90,90,0.06);border-color:rgba(255,90,90,0.22)">
+         <span class="hint-icon">🛡️</span>
+         <span>Auto-skipped <strong>${ideaState.skippedTraps.length} dead/saturated trap${ideaState.skippedTraps.length > 1 ? 's' : ''}</strong>: ${ideaState.skippedTraps.map(t => `<code>${escHtml(t.keyword)}</code>`).join(', ')}</span>
+       </div>`
+    : '';
+
+  const summaryHtml = all.length ? `
+    <div class="idea-summary-strip">
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Niches Analyzed</div>
+        <div class="idea-sum-val">${all.length}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">🟢 Green Ocean (Build)</div>
+        <div class="idea-sum-val green">${buildCount}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">🔵 Promising Niches</div>
+        <div class="idea-sum-val blue">${promCount}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">🔴 Avoid / Red Ocean</div>
+        <div class="idea-sum-val red">${avoidCount}</div>
+      </div>
+      <div class="idea-sum-box">
+        <div class="idea-sum-lbl">Top Opportunity</div>
+        <div class="idea-sum-val green" style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escHtml(best?.ideaTitle || '')}">${best ? `${escHtml(best.ideaTitle)} (${best.organicScore})` : '—'}</div>
+      </div>
+    </div>
+  ` : '';
+
+  if (!filtered.length) {
+    out.innerHTML = summaryHtml + skippedHtml + `
+      <div class="empty-state" style="height:220px">
+        <div class="empty-icon">💡</div>
+        <p>${all.length ? 'No ideas match this verdict filter.' : 'Scanning Play Store niches...'}</p>
+      </div>`;
+    return;
+  }
+
+  out.innerHTML = summaryHtml + skippedHtml + `<div class="idea-grid">${filtered.map(renderIdeaCard).join('')}</div>`;
+}
+
+async function runBatchEvaluation(keywords, sourceLabel, skippedTraps = []) {
+  const token = ++ideaState.scanToken;
+  ideaState.scanning = true;
+  ideaState.ideas = [];
+  ideaState.skippedTraps = skippedTraps;
+  ideaState.sourceLabel = sourceLabel;
+  ideaState.filter = 'all';
+  document.querySelectorAll('#ideaFilterPills .chip').forEach(btn => {
+    btn.classList.toggle('active-filter', btn.dataset.filter === 'all');
+  });
+
+  const country = document.getElementById('ideaCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+  const total = keywords.length;
+  let completed = 0;
+
+  setIdeaProgress(5, `Scouting ${total} niches in ${country.toUpperCase()} (${sourceLabel})...`, true);
+  renderLoading(document.getElementById('ideaResults'), `Analyzing live Play Store SERPs for ${sourceLabel}...`);
+
+  // Process in parallel batches of 2 so cards appear live and never time out
+  const batchSize = 2;
+  for (let i = 0; i < keywords.length; i += batchSize) {
+    if (ideaState.scanToken !== token) return;
+    const batch = keywords.slice(i, i + batchSize);
+    const settled = await Promise.all(
+      batch.map(kw =>
+        fetchJson(`${API}/api/ideas/evaluate?q=${encodeURIComponent(kw)}&country=${country}&lang=${lang}`).catch(() => null)
+      )
+    );
+    if (ideaState.scanToken !== token) return;
+
+    for (const item of settled) {
+      completed++;
+      if (item && item.keyword) {
+        ideaState.ideas.push(item);
+      }
+    }
+
+    const pct = Math.round((completed / Math.max(total, 1)) * 100);
+    setIdeaProgress(pct, `Analyzed ${completed}/${total} niches (${sourceLabel}) — live sorted by Organic Win Score...`, completed < total);
+    renderIdeaResults();
+  }
+
+  ideaState.scanning = false;
+  const winners = ideaState.ideas.filter(i => i.verdict?.code === 'BUILD').length;
+  setIdeaProgress(100, `Done! Analyzed ${ideaState.ideas.length} niches in ${country.toUpperCase()} — found ${winners} Green Ocean idea${winners === 1 ? '' : 's'}.`, false);
+}
+
+async function scoutSelectedPack() {
+  const pack = ideaState.packs.find(p => p.id === ideaState.selectedPack);
+  const limit = parseInt(document.getElementById('ideaScanLimit')?.value || '10', 10);
+  if (!pack || !pack.keywords?.length) {
+    await loadIdeaPacks();
+  }
+  const activePack = ideaState.packs.find(p => p.id === ideaState.selectedPack) || ideaState.packs[0];
+  if (!activePack) return;
+  const keywords = activePack.keywords.slice(0, limit);
+  await runBatchEvaluation(keywords, activePack.name);
+}
+
+async function expandAndScoreSeed(customSeed) {
+  const input = document.getElementById('ideaSeedInput');
+  const seed = (customSeed != null ? customSeed : input?.value || '').trim();
+  if (!seed) {
+    renderError(document.getElementById('ideaResults'), 'Enter a topic word first (e.g. converter, detector, meter, tracker, remote, pdf).');
+    return;
+  }
+  if (input && customSeed != null) input.value = customSeed;
+
+  const country = document.getElementById('ideaCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+  const limit = parseInt(document.getElementById('ideaScanLimit')?.value || '10', 10);
+  const skipDead = document.getElementById('ideaSkipDead')?.checked !== false;
+
+  setIdeaProgress(8, `Querying Google Play Autocomplete to expand "${seed}"...`, true);
+  renderLoading(document.getElementById('ideaResults'), `Harvesting real Google Play user searches for "${seed}"...`);
+
+  try {
+    const expanded = await fetchJson(
+      `${API}/api/ideas/expand?seed=${encodeURIComponent(seed)}&country=${country}&lang=${lang}&limit=${limit}&skipDeadTraps=${skipDead}`
+    );
+    const candidates = expanded.candidates || [];
+    if (!candidates.length) {
+      setIdeaProgress(0, 'No candidate ideas found for that seed.', false);
+      renderError(document.getElementById('ideaResults'), `No safe autocomplete ideas found for "${seed}". Try another utility keyword or uncheck "Skip Dead Traps".`);
+      return;
+    }
+    await runBatchEvaluation(candidates, `Topic: "${seed}"`, expanded.skippedTraps || []);
+  } catch (err) {
+    setIdeaProgress(0, 'Expansion failed.', false);
+    renderError(document.getElementById('ideaResults'), err.message || 'Could not expand seed topic.');
+  }
+}
+
+window.quickExpandIdea = function(seed) {
+  switchTab('ideas');
+  expandAndScoreSeed(seed);
+};
+
+window.runIdeaBenchmark = function() {
+  switchTab('ideas');
+  runBatchEvaluation(
+    ['ebook converter', 'speed camera detector', 'qr scanner', 'video downloader'],
+    'Winners vs Dead Benchmark'
+  );
+};
+
+async function validateSingleIdea(customIdea) {
+  const input = document.getElementById('ideaSeedInput');
+  const q = (customIdea != null ? customIdea : input?.value || '').trim();
+  if (!q) {
+    renderError(document.getElementById('ideaResults'), 'Type an app idea to validate (e.g. "heic to jpg converter" or "speed camera detector").');
+    return;
+  }
+  if (input && customIdea != null) input.value = q;
+
+  const country = document.getElementById('ideaCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+
+  setIdeaProgress(25, `Validating "${q}" & mining competitor 1–3★ reviews...`, true);
+  renderLoading(document.getElementById('ideaResults'), `Evaluating "${q}" in ${country.toUpperCase()} + mining competitor review pain points...`);
+
+  try {
+    const data = await fetchJson(`${API}/api/ideas/blueprint?q=${encodeURIComponent(q)}&country=${country}&lang=${lang}`);
+    ideaState.ideas = [data, ...ideaState.ideas.filter(i => i.keyword.toLowerCase() !== data.keyword.toLowerCase())];
+    ideaState.skippedTraps = [];
+    setIdeaProgress(100, `Validated "${data.ideaTitle}" — Score: ${data.organicScore}/100 (${data.verdict?.label})`, false);
+    renderIdeaResults();
+    renderBlueprintModal(data);
+  } catch (err) {
+    setIdeaProgress(0, 'Validation failed.', false);
+    renderError(document.getElementById('ideaResults'), err.message || 'Could not validate app idea.');
+  }
+}
+
+window.openIdeaBlueprint = async function(keyword, country) {
+  const overlay = document.getElementById('modalOverlay');
+  const modalEl = overlay?.querySelector('.modal');
+  const body = document.getElementById('modalBody');
+  if (!overlay || !body) return;
+
+  modalEl?.classList.add('modal-wide');
+  overlay.classList.add('open');
+  body.innerHTML = `<div class="loading-state"><div class="spinner"></div><span>Mining competitor 1★–3★ reviews &amp; building Launch Blueprint for "${escHtml(keyword)}"…</span></div>`;
+
+  const ctry = country || document.getElementById('ideaCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+  try {
+    const data = await fetchJson(`${API}/api/ideas/blueprint?q=${encodeURIComponent(keyword)}&country=${ctry}&lang=${lang}`);
+    renderBlueprintModal(data);
+  } catch (err) {
+    body.innerHTML = `<div class="error-state">⚠ ${escHtml(err.message || 'Failed to build blueprint')}</div>`;
+  }
+};
+
+function renderBlueprintModal(data) {
+  const overlay = document.getElementById('modalOverlay');
+  const modalEl = overlay?.querySelector('.modal');
+  const body = document.getElementById('modalBody');
+  if (!overlay || !body) return;
+
+  modalEl?.classList.add('modal-wide');
+  overlay.classList.add('open');
+
+  const bp = data.blueprint || {};
+  const scColor = scoreColorClass(data.organicScore);
+  const painPoints = bp.painPoints || [];
+  const mvpFeatures = bp.mvpFeatures || [];
+  const kit = bp.asoKit || {};
+
+  const painHtml = painPoints.length
+    ? painPoints.map(p => `
+        <div class="pain-card">
+          <div class="pain-header">
+            <span>${p.icon || '⚠️'} ${escHtml(p.label)}</span>
+            <span class="badge badge-red">${p.count} complaint${p.count > 1 ? 's' : ''} (${p.sharePct}%)</span>
+          </div>
+          <div class="pain-fix">💡 How to win: ${escHtml(p.mvpFix)}</div>
+          ${(p.quotes || []).map(q => `
+            <div class="pain-quote">
+              "${escHtml(q.text)}"
+              <div class="pain-quote-meta">${'★'.repeat(q.score || 1)}${'☆'.repeat(5 - (q.score || 1))} · ${escHtml(q.appTitle)} ${q.date ? '· ' + q.date : ''}</div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')
+    : `<div style="font-size:12.5px;color:var(--text3)">No concentrated 1★–3★ complaint cluster detected in the newest competitor reviews. Focus on speed, clean UX, and exact-match ASO.</div>`;
+
+  const mvpHtml = mvpFeatures.map(f => `
+    <div class="mvp-item">
+      <div class="mvp-item-title">
+        <span>✦ ${escHtml(f.title)}</span>
+        <span class="badge badge-gray">${escHtml(f.source || '')}</span>
+      </div>
+      <div class="mvp-item-detail">${escHtml(f.detail)}</div>
+    </div>
+  `).join('');
+
+  const compRows = (data.competitors || []).map(c => `
+    <tr onclick="openDetail('${escJs(c.appId)}')" title="Click to inspect app details">
+      <td class="comp-rank">#${c.rank}</td>
+      <td>
+        <div class="comp-app-cell">
+          ${c.icon ? `<img class="comp-icon" src="${escHtml(c.icon)}" alt=""/>` : '<div class="comp-icon">📱</div>'}
+          <div class="comp-app-info">
+            <div class="comp-title">${escHtml(c.title)}</div>
+            <div class="comp-dev">${escHtml(c.developer)}</div>
+          </div>
+        </div>
+      </td>
+      <td style="font-family:var(--mono);color:${(c.minInstalls || 0) <= 100000 ? 'var(--accent)' : 'var(--text)'};font-weight:600">${escHtml(c.installsText || fmtInstalls(c.minInstalls))}</td>
+      <td style="font-family:var(--mono);color:${c.score > 0 && c.score < 4.2 ? 'var(--orange)' : 'var(--yellow)'};font-weight:600">${c.score ? c.score.toFixed(1) + '★' : '—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2)">${c.estDailyVel != null ? '~' + c.estDailyVel + '/d' : '—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:${(c.daysSinceUpdate || 0) >= 180 ? 'var(--accent)' : 'var(--text3)'}">${c.updated || '—'}</td>
+    </tr>
+  `).join('');
+
+  body.innerHTML = `
+    <div class="blueprint-wrap">
+      <!-- HERO -->
+      <div class="keyword-hero" style="padding:1rem 1.25rem">
+        <div class="keyword-hero-left">
+          <div class="keyword-title-row">
+            <span class="keyword-title">${escHtml(data.ideaTitle)}</span>
+            <span class="keyword-country-pill">${data.countryInfo?.flag || '🌐'} ${escHtml(data.countryInfo?.name || data.country)}</span>
+            <span class="badge ${data.verdict?.badgeClass || 'badge-gray'}" style="font-size:11.5px;padding:4px 10px">${escHtml(data.verdict?.label || '')}</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--text2)">${escHtml(data.verdict?.summary || '')}</div>
+          <div class="keyword-hero-meta" style="margin-top:4px">
+            <div>Est. Indie Organic: <span>${escHtml(data.estimatedDaily?.label || '—')}</span></div>
+            <div>Demand: <span>${data.demandScore}/100</span></div>
+            <div>Crackability: <span>${data.crackabilityScore}/100</span></div>
+            <div>Competitor Weakness: <span>${data.weaknessScore}/100</span></div>
+          </div>
+        </div>
+        <div class="idea-score-pill" style="padding:10px 16px">
+          <div class="idea-score-num ${scColor}" style="font-size:30px">${data.organicScore}</div>
+          <div class="idea-score-sub">Win Score</div>
+        </div>
+      </div>
+
+      <!-- SIGNALS -->
+      <div class="bp-section">
+        <div class="bp-section-title">
+          <span>📊 Market Research Verdict Signals</span>
+          <span>Top ${data.stats?.totalAnalyzed || 0} Play Store SERP</span>
+        </div>
+        <div class="idea-signals">
+          ${(data.signals?.wins || []).map(w => `<div class="signal-win">${escHtml(w)}</div>`).join('')}
+          ${(data.signals?.risks || []).map(r => `<div class="signal-risk">${escHtml(r)}</div>`).join('')}
+        </div>
+      </div>
+
+      <!-- PAIN POINT MINING -->
+      <div class="bp-section">
+        <div class="bp-section-title">
+          <span>🔥 Competitor 1★–3★ Review Pain Points (Live Mined · No AI Key)</span>
+          <span>${bp.negativeReviewsAnalyzed || 0} negative / ${bp.reviewsAnalyzed || 0} recent reviews</span>
+        </div>
+        ${painHtml}
+      </div>
+
+      <!-- MVP DIFFERENTIATORS + MONETIZATION -->
+      <div class="bp-section">
+        <div class="bp-section-title"><span>🛠 Recommended MVP Differentiators &amp; Monetization</span></div>
+        <div class="mvp-list">${mvpHtml}</div>
+        <div class="hint-bar" style="margin-top:10px">
+          <span class="hint-icon">💰</span>
+          <span><strong>Monetization Strategy:</strong> ${escHtml(bp.monetization || '')}</span>
+        </div>
+      </div>
+
+      <!-- ASO LAUNCH KIT -->
+      <div class="bp-section">
+        <div class="bp-section-title"><span>🚀 Play Store ASO Launch Kit</span></div>
+        <div class="aso-kit-box">
+          <div class="aso-kit-field">
+            <div class="aso-kit-lbl"><span>Suggested Play Store Title</span><span>${kit.titleChars || 0} / 30 chars</span></div>
+            <div class="aso-kit-val">${escHtml(kit.recommendedTitle || '')}</div>
+          </div>
+          <div class="aso-kit-field">
+            <div class="aso-kit-lbl"><span>Suggested Short Description</span><span>${kit.shortDescChars || 0} / 80 chars</span></div>
+            <div class="aso-kit-val">${escHtml(kit.recommendedShortDesc || '')}</div>
+          </div>
+          <div class="aso-kit-field">
+            <div class="aso-kit-lbl"><span>Target Long-Tail Keywords (Click to Run Deep ASO)</span></div>
+            <div class="extracted-chips">
+              ${(kit.secondaryKeywords || []).map(kw => `
+                <span class="kw-chip" onclick="closeModal();quickAnalyzeKeyword('${escJs(kw)}', '${escJs(data.country || 'us')}')">
+                  ${escHtml(kw)}
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FULL TOP 8 TABLE -->
+      <div class="bp-section">
+        <div class="bp-section-title"><span>🏆 Top 8 Ranking Competitors Breakdown</span><span>Click any app for full details</span></div>
+        <div class="competitor-table-wrap">
+          <table class="competitor-table">
+            <thead>
+              <tr><th>#</th><th>App</th><th>Installs</th><th>Rating</th><th>Velocity</th><th>Updated</th></tr>
+            </thead>
+            <tbody>${compRows}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 /* ── Init ───────────────────────────────────────────── */
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape') closeModal();
+  if(e.key==='Enter'&&e.target.id==='ideaSeedInput') validateSingleIdea();
   if(e.key==='Enter'&&e.target.id==='searchQuery') runSearch();
   if(e.key==='Enter'&&e.target.id==='keywordInput') runKeywordAnalysis();
   if(e.key==='Enter'&&e.target.id==='lookupId') runLookup();
   if(e.key==='Enter'&&e.target.id==='devId') runDev();
 });
 document.addEventListener('DOMContentLoaded',()=>{
+  loadIdeaPacks();
   loadCategories();
   loadTrendingSources()
     .then(counts => {
@@ -1064,6 +1642,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       if (val) runKeywordAnalysis();
     });
   }
+
+  document.getElementById('ideaScoutPackBtn')?.addEventListener('click', scoutSelectedPack);
+  document.getElementById('ideaExpandBtn')?.addEventListener('click', () => expandAndScoreSeed());
+  document.getElementById('ideaValidateBtn')?.addEventListener('click', () => validateSingleIdea());
+  document.getElementById('ideaStopBtn')?.addEventListener('click', stopIdeaScan);
 
   document.getElementById('topBtn').addEventListener('click',runTop);
   document.getElementById('trendingBtn').addEventListener('click',()=>runTrendingDiscovery());
