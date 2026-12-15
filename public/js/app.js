@@ -121,6 +121,31 @@ window.copyListingAll = function(btnEl) {
   if (f) parts.push(`Full Description:\n${f}`);
   if (parts.length) window.copyTextWithFeedback(parts.join('\n\n'), btnEl);
 };
+window.formatCompetitorsCopyText = function(heading, apps) {
+  if (!Array.isArray(apps) || !apps.length) return '';
+  const header = `=== ${heading} (${apps.length} apps) ===`;
+  const blocks = apps.map((a, idx) => {
+    const rank = a.rank || (idx + 1);
+    const installs = a.installsText || a.installs || (a.minInstalls ? fmtInstalls(a.minInstalls) : '—');
+    const rating = a.score != null && a.score !== '—' ? `${a.score}★` : '—';
+    const lines = [
+      `#${rank} | ${a.title || 'Unknown'} (${a.appId || ''}) | ${installs} | ${rating}`,
+      `Title: ${a.title || ''}`,
+    ];
+    if (a.summary) lines.push(`Short Description: ${a.summary}`);
+    if (a.description) lines.push(`Full Description:\n${a.description}`);
+    return lines.join('\n');
+  });
+  return `${header}\n\n${blocks.join('\n\n----------------------------------------\n\n')}`;
+};
+window.copySearchCompetitors = function(btnEl) {
+  const apps = getFilteredSearchApps();
+  if (!apps.length) return;
+  const label = searchState.lastQuery
+    ? `TOP SEARCH APPS FOR "${searchState.lastQuery}" (${(searchState.lastCountry || 'us').toUpperCase()})`
+    : `PLAY STORE APPS (${(searchState.lastCountry || 'us').toUpperCase()})`;
+  window.copyTextWithFeedback(window.formatCompetitorsCopyText(label, apps), btnEl);
+};
 window.sendAppToListingOptimizer = function(keyPrefix) {
   const title = window._copyBuffer[`${keyPrefix}:title`] || '';
   const summary = window._copyBuffer[`${keyPrefix}:summary`] || '';
@@ -468,6 +493,7 @@ function renderSearchResults() {
           <option value="rating" ${searchState.clientSort === 'rating' ? 'selected' : ''}>Sort: Highest Rating</option>
           <option value="newest" ${searchState.clientSort === 'newest' ? 'selected' : ''}>Sort: Newest Released</option>
         </select>
+        <button type="button" class="chip" onclick="copySearchCompetitors(this)" title="Copy all loaded apps' titles &amp; descriptions at once">📋 Copy All Titles &amp; Descs</button>
         <button type="button" class="chip" onclick="exportSearchCsv()">⬇ CSV</button>
       </div>
     </div>
@@ -1435,6 +1461,11 @@ function renderKeywordReport(el, data) {
   const crkColor = crackability?.color || 'yellow';
   const oppBadge = `<span class="badge ${opportunity.badgeClass}" style="font-size:12px;padding:4px 10px">${escHtml(opportunity.label)}</span>`;
 
+  window._copyBuffer['aso:all_comps'] = window.formatCompetitorsCopyText(
+    `TOP RANKING COMPETITORS FOR "${keyword}" (${cName})`,
+    rankedApps || []
+  );
+
   const recsHtml = (recommendations && recommendations.length)
     ? `<div class="aso-recs-grid">
          ${recommendations.map(r => `
@@ -1624,7 +1655,10 @@ function renderKeywordReport(el, data) {
           <div class="aso-panel">
             <div class="aso-panel-header">
               <div class="aso-panel-title">🏆 Top Ranking Competitors in ${escHtml(cName)}</div>
-              <span class="aso-panel-sub">${rankedApps.length} apps analyzed</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="aso-panel-sub">${rankedApps.length} apps analyzed</span>
+                ${rankedApps.length ? `<button type="button" class="copy-inline-btn" onclick="copyFromBuffer('aso:all_comps', this)" title="Copy all Top ${rankedApps.length} competitors' titles &amp; descriptions at once">📋 Copy All Titles &amp; Descs</button>` : ''}
+              </div>
             </div>
             <div class="competitor-table-wrap">
               <table class="competitor-table">
@@ -2282,6 +2316,10 @@ function renderBlueprintModal(data) {
   window._copyBuffer['bp:short'] = kit.recommendedShortDesc || '';
   window._copyBuffer['bp:keywords'] = (kit.secondaryKeywords || []).join(', ');
   window._copyBuffer['bp:both'] = `Title:\n${kit.recommendedTitle || ''}\n\nShort Description:\n${kit.recommendedShortDesc || ''}`;
+  window._copyBuffer['bp:all_comps'] = window.formatCompetitorsCopyText(
+    `TOP RANKING COMPETITORS FOR "${data.keyword || data.ideaTitle}" (${(data.country || 'us').toUpperCase()})`,
+    data.competitors || []
+  );
 
   const painHtml = painPoints.length
     ? painPoints.map(p => `
@@ -2424,7 +2462,13 @@ function renderBlueprintModal(data) {
 
       <!-- FULL TOP 8 TABLE -->
       <div class="bp-section">
-        <div class="bp-section-title"><span>🏆 Top 8 Ranking Competitors Breakdown</span><span>Click any app for full details</span></div>
+        <div class="bp-section-title">
+          <span>🏆 Top 8 Ranking Competitors Breakdown</span>
+          <span style="display:flex;align-items:center;gap:8px">
+            ${(data.competitors || []).length ? `<button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:all_comps', this)" title="Copy all Top 8 competitors' titles &amp; descriptions at once">📋 Copy All Titles &amp; Descs</button>` : ''}
+            <span>Click any app for full details</span>
+          </span>
+        </div>
         <div class="competitor-table-wrap">
           <table class="competitor-table">
             <thead>

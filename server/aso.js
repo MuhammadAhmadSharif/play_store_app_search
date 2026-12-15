@@ -408,6 +408,8 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
       daysSinceUpdate,
       estDailyVel,
       matchType,
+      summary: app.summary || '',
+      description: app.description || '',
       url: app.url,
     };
   });

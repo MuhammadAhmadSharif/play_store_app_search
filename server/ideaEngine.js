@@ -721,6 +721,8 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
       estDailyVel,
       genre: a.genre,
       matchType,
+      summary: a.summary || '',
+      description: a.description || '',
       url: a.url,
     };
   });

@@ -135,6 +135,7 @@ function normalizeAppDetail(raw) {
     genre: raw.genre || null,
     genreId: raw.genreId || null,
     summary: raw.summary || null,
+    description: raw.description || null,
     url: raw.url || `https://play.google.com/store/apps/details?id=${encodeURIComponent(raw.appId)}`,
     released: raw.released || null,
     updated: raw.updated || null,
