@@ -27,6 +27,7 @@ import {
 import {
   listNichePacks,
   expandSeedToCandidates,
+  generateFreshPackKeywords,
   evaluateIdeaNiche,
   generateIdeaBlueprint,
   discoverIdeas,
@@ -480,6 +481,67 @@ app.get('/api/app-keywords/:appId', async (req, res) => {
 
 app.get('/api/ideas/packs', (_req, res) => {
   res.json({ packs: listNichePacks() });
+});
+
+// Generate brand-new Daily or Weekly rotated + live Google Play autocomplete keywords (skipping seen keywords!)
+app.post('/api/ideas/fresh-pack', async (req, res) => {
+  try {
+    const {
+      pack = 'daily_fresh',
+      cadence = 'daily',
+      country = 'us',
+      lang = 'en',
+      limit = 10,
+      excludeKeywords = [],
+      skipDeadTraps = true,
+      nonce = '',
+    } = req.body || {};
+
+    const result = await generateFreshPackKeywords({
+      pack: String(pack || 'daily_fresh').trim(),
+      cadence: cadence === 'weekly' ? 'weekly' : 'daily',
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+      limit: parseInt(limit, 10) || 10,
+      excludeKeywords: Array.isArray(excludeKeywords) ? excludeKeywords : [],
+      skipDeadTraps: skipDeadTraps !== false,
+      nonce: String(nonce || ''),
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Fresh pack generation error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not generate fresh pack keywords' });
+  }
+});
+
+app.get('/api/ideas/fresh-pack', async (req, res) => {
+  try {
+    const {
+      pack = 'daily_fresh',
+      cadence = 'daily',
+      country = 'us',
+      lang = 'en',
+      limit = '10',
+      exclude = '',
+      skipDeadTraps = 'true',
+      nonce = '',
+    } = req.query;
+
+    const result = await generateFreshPackKeywords({
+      pack: String(pack || 'daily_fresh').trim(),
+      cadence: cadence === 'weekly' ? 'weekly' : 'daily',
+      country: String(country || 'us').trim().toLowerCase(),
+      lang: String(lang || 'en').trim().toLowerCase(),
+      limit: parseInt(limit, 10) || 10,
+      excludeKeywords: exclude ? String(exclude).split(',').map(s => s.trim()).filter(Boolean) : [],
+      skipDeadTraps: skipDeadTraps !== 'false',
+      nonce: String(nonce || ''),
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Fresh pack generation error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not generate fresh pack keywords' });
+  }
 });
 
 app.get('/api/ideas/expand', async (req, res) => {

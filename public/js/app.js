@@ -1632,16 +1632,77 @@ async function loadCountryComparison(keyword) {
   }
 }
 
-/* ── Organic App Idea Finder (Zero AI API Key) ──────── */
+/* ── Organic App Idea Finder (Zero AI API Key · Daily/Weekly Fresh) ── */
+const SEEN_IDEAS_KEY = 'pe_seen_idea_keywords_v1';
+const IDEA_CADENCE_KEY = 'pe_idea_cadence_v1';
+
 const ideaState = window.ideaState = {
   packs: [],
-  selectedPack: 'quick_mix',
+  selectedPack: 'daily_fresh',
+  cadence: (function() {
+    try { return localStorage.getItem(IDEA_CADENCE_KEY) === 'weekly' ? 'weekly' : 'daily'; } catch { return 'daily'; }
+  })(),
   ideas: [],
   skippedTraps: [],
   filter: 'all',
   scanning: false,
   scanToken: 0,
   sourceLabel: '',
+  originMap: {},
+  periodInfo: null,
+};
+
+function getSeenIdeaKeywords() {
+  try {
+    const raw = localStorage.getItem(SEEN_IDEAS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function recordSeenIdeaKeywords(keywords) {
+  const existing = getSeenIdeaKeywords();
+  const set = new Set(existing.map(k => String(k).toLowerCase()));
+  for (const kw of (keywords || [])) {
+    const clean = String(kw || '').trim().toLowerCase();
+    if (clean) set.add(clean);
+  }
+  const capped = [...set].slice(-600);
+  try { localStorage.setItem(SEEN_IDEAS_KEY, JSON.stringify(capped)); } catch {}
+  updateSeenIdeasCounter();
+}
+
+function resetSeenIdeaKeywords() {
+  try { localStorage.removeItem(SEEN_IDEAS_KEY); } catch {}
+  updateSeenIdeasCounter();
+}
+
+function updateSeenIdeasCounter() {
+  const el = document.getElementById('ideaSeenCount');
+  if (!el) return;
+  const count = getSeenIdeaKeywords().length;
+  el.textContent = `${count} explored`;
+}
+
+function updateIdeaCadenceUi() {
+  document.querySelectorAll('[data-idea-cadence]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.ideaCadence === ideaState.cadence);
+  });
+  const stamp = document.getElementById('ideaPeriodStamp');
+  const firstPack = ideaState.packs[0];
+  if (stamp) {
+    if (ideaState.cadence === 'weekly') {
+      stamp.textContent = firstPack?.weeklyLabel ? `Weekly · ${firstPack.weeklyLabel}` : 'Weekly Fresh';
+    } else {
+      stamp.textContent = firstPack?.dailyLabel ? `Daily · ${firstPack.dailyLabel}` : 'Daily Fresh';
+    }
+  }
+}
+
+window.setIdeaCadence = function(cadence) {
+  ideaState.cadence = cadence === 'weekly' ? 'weekly' : 'daily';
+  try { localStorage.setItem(IDEA_CADENCE_KEY, ideaState.cadence); } catch {}
+  updateIdeaCadenceUi();
 };
 
 function escHtml(str) {
@@ -1673,7 +1734,12 @@ async function loadIdeaPacks() {
   try {
     const data = await fetchJson(`${API}/api/ideas/packs`);
     ideaState.packs = data.packs || [];
+    if (ideaState.packs.length && !ideaState.packs.some(p => p.id === ideaState.selectedPack)) {
+      ideaState.selectedPack = ideaState.packs[0].id;
+    }
     renderIdeaPacks();
+    updateIdeaCadenceUi();
+    updateSeenIdeasCounter();
   } catch (_) {
     grid.innerHTML = `<div style="font-size:12px;color:var(--text3)">Could not load niche packs.</div>`;
   }
@@ -1686,8 +1752,8 @@ function renderIdeaPacks() {
     <button type="button" class="pack-card ${p.id === ideaState.selectedPack ? 'selected' : ''}"
       onclick="selectIdeaPack('${escJs(p.id)}')" title="${escHtml(p.description)}">
       <div class="pack-card-top">
-        <span>${p.icon || '💡'} ${escHtml(p.name)}</span>
-        <span class="pack-card-count">${p.count}</span>
+        <span>${p.icon || '✧'} ${escHtml(p.name)}</span>
+        <span class="pack-card-count">${p.count}+</span>
       </div>
       <div class="pack-card-desc">${escHtml(p.description)}</div>
     </button>
@@ -1713,6 +1779,7 @@ function setIdeaProgress(pct, text, scanning = false) {
   const txt = document.getElementById('ideaStatusText');
   const stopBtn = document.getElementById('ideaStopBtn');
   const scoutBtn = document.getElementById('ideaScoutPackBtn');
+  const shuffleBtn = document.getElementById('ideaShufflePackBtn');
   const expandBtn = document.getElementById('ideaExpandBtn');
   const valBtn = document.getElementById('ideaValidateBtn');
 
@@ -1721,6 +1788,7 @@ function setIdeaProgress(pct, text, scanning = false) {
   if (txt) txt.textContent = text;
   if (stopBtn) stopBtn.style.display = scanning ? 'inline-block' : 'none';
   if (scoutBtn) scoutBtn.disabled = scanning;
+  if (shuffleBtn) shuffleBtn.disabled = scanning;
   if (expandBtn) expandBtn.disabled = scanning;
   if (valBtn) valBtn.disabled = scanning;
 }
@@ -1759,7 +1827,14 @@ function renderIdeaCard(idea) {
     <div class="idea-card verdict-${verdictCode}">
       <div class="idea-card-header">
         <div>
-          <div class="idea-card-title">${escHtml(idea.ideaTitle)}</div>
+          <div class="idea-card-title">
+            ${escHtml(idea.ideaTitle)}
+            ${ideaState.originMap[idea.keyword?.toLowerCase()] === 'live'
+              ? '<span class="badge badge-fresh-live" style="margin-left:6px" title="Freshly harvested from live Google Play Autocomplete">✨ LIVE NEW</span>'
+              : ideaState.originMap[idea.keyword?.toLowerCase()] === 'rotated'
+              ? '<span class="badge badge-fresh-rot" style="margin-left:6px" title="Fresh rotated unseen niche pick">🔄 FRESH</span>'
+              : ''}
+          </div>
           <div class="idea-card-kw">Query: "${escHtml(idea.keyword)}" · ${idea.countryInfo?.flag || '🌐'} ${(idea.country || 'us').toUpperCase()}</div>
         </div>
         <div class="idea-score-pill" title="Organic Win Score (0-100)">
@@ -1945,16 +2020,62 @@ async function runBatchEvaluation(keywords, sourceLabel, skippedTraps = []) {
   setIdeaProgress(100, `Done! Analyzed ${ideaState.ideas.length} niches in ${country.toUpperCase()} — found ${winners} Green Ocean idea${winners === 1 ? '' : 's'}.`, false);
 }
 
-async function scoutSelectedPack() {
-  const pack = ideaState.packs.find(p => p.id === ideaState.selectedPack);
+async function scoutSelectedPack({ forceShuffle = false } = {}) {
   const limit = parseInt(document.getElementById('ideaScanLimit')?.value || '10', 10);
-  if (!pack || !pack.keywords?.length) {
+  if (!ideaState.packs.length) {
     await loadIdeaPacks();
   }
   const activePack = ideaState.packs.find(p => p.id === ideaState.selectedPack) || ideaState.packs[0];
   if (!activePack) return;
-  const keywords = activePack.keywords.slice(0, limit);
-  await runBatchEvaluation(keywords, activePack.name);
+
+  const country = document.getElementById('ideaCountry')?.value || 'us';
+  const lang = document.getElementById('globalLang')?.value || 'en';
+  const skipDeadTraps = document.getElementById('ideaSkipDead')?.checked !== false;
+  const skipSeen = document.getElementById('ideaSkipSeen')?.checked !== false;
+  const excludeKeywords = skipSeen ? getSeenIdeaKeywords() : [];
+  const cadence = ideaState.cadence || 'daily';
+
+  setIdeaProgress(6, `Harvesting fresh ${cadence} keywords for ${activePack.name} (live Google Play autocomplete + unseen rotation)...`, true);
+  renderLoading(document.getElementById('ideaResults'), `Generating fresh ${cadence} unseen keywords for ${activePack.name} in ${country.toUpperCase()}...`);
+
+  try {
+    const fresh = await fetchJson(`${API}/api/ideas/fresh-pack`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pack: activePack.id,
+        cadence,
+        country,
+        lang,
+        limit,
+        excludeKeywords,
+        skipDeadTraps,
+        nonce: forceShuffle ? `${Date.now()}-${Math.random().toString(36).slice(2, 6)}` : '',
+      }),
+    });
+
+    ideaState.originMap = {};
+    for (const item of (fresh.items || [])) {
+      ideaState.originMap[item.keyword.toLowerCase()] = item.origin;
+    }
+    ideaState.periodInfo = { cadence: fresh.cadence, periodLabel: fresh.periodLabel, liveCount: fresh.liveCount, rotatedCount: fresh.rotatedCount };
+
+    const candidates = fresh.candidates || [];
+    if (!candidates.length) {
+      setIdeaProgress(0, 'No fresh keywords returned. Try clicking Reset Seen History.', false);
+      renderError(document.getElementById('ideaResults'), 'Could not find fresh unseen keywords. Click "↺ Reset" next to explored count and try again.');
+      return;
+    }
+
+    // Record newly generated keywords so next Daily/Weekly scout never repeats old ones!
+    recordSeenIdeaKeywords(candidates);
+
+    const label = `${activePack.name} · ${fresh.cadence === 'weekly' ? 'Weekly' : 'Daily'} (${fresh.periodLabel}) · ${fresh.liveCount} Live + ${fresh.rotatedCount} Rotated`;
+    await runBatchEvaluation(candidates, label, fresh.skippedTraps || []);
+  } catch (err) {
+    setIdeaProgress(0, 'Fresh pack generation failed.', false);
+    renderError(document.getElementById('ideaResults'), err.message || 'Could not generate fresh keywords for this pack.');
+  }
 }
 
 async function expandAndScoreSeed(customSeed) {
@@ -2298,7 +2419,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
   }
 
-  document.getElementById('ideaScoutPackBtn')?.addEventListener('click', scoutSelectedPack);
+  document.getElementById('ideaScoutPackBtn')?.addEventListener('click', () => scoutSelectedPack({ forceShuffle: false }));
+  document.getElementById('ideaShufflePackBtn')?.addEventListener('click', () => scoutSelectedPack({ forceShuffle: true }));
+  document.getElementById('ideaResetSeenBtn')?.addEventListener('click', () => {
+    resetSeenIdeaKeywords();
+    setIdeaProgress(0, 'Explored keyword history cleared — all packs ready for fresh discovery.', false);
+  });
   document.getElementById('ideaExpandBtn')?.addEventListener('click', () => expandAndScoreSeed());
   document.getElementById('ideaValidateBtn')?.addEventListener('click', () => validateSingleIdea());
   document.getElementById('ideaStopBtn')?.addEventListener('click', stopIdeaScan);

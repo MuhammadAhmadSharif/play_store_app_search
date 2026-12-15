@@ -2233,3 +2233,59 @@ body {
   gap: 6px;
   margin-top: 6px;
 }
+
+/* ── 14-Pack Scroll Grid & Daily/Weekly Fresh Controls ─ */
+.pack-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cadence-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.segmented-sm .seg-btn {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.idea-pack-scroll {
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.seen-memory-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.seen-memory-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.seen-count-pill {
+  font-size: 10.5px;
+  font-family: var(--mono);
+  color: var(--text3);
+}
+.badge-fresh-live {
+  background: rgba(0, 229, 160, 0.16);
+  color: var(--accent);
+  border: 1px solid rgba(0, 229, 160, 0.4);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.badge-fresh-rot {
+  background: rgba(74, 158, 255, 0.14);
+  color: var(--blue);
+  border: 1px solid rgba(74, 158, 255, 0.35);
+  font-size: 9.5px;
+  font-weight: 600;
+}

@@ -11,24 +11,22 @@ const IDEA_CACHE_TTL_MS = 20 * 60 * 1000; // 20 mins
  * Intentionally avoids red-ocean mega-wall apps (QR scanners, video downloaders, VPNs, etc.).
  */
 export const NICHE_PACKS = {
-  quick_mix: {
-    id: 'quick_mix',
-    name: 'Organic Winners Mix',
-    icon: '💎',
-    description: 'High-intent micro-utilities across converters, driving, sensors, audio, and trackers',
+  daily_fresh: {
+    id: 'daily_fresh',
+    name: 'Daily/Weekly Fresh Mix',
+    icon: '✨',
+    description: 'Auto-rotating cross-category discovery blending live Google Play autocomplete + fresh utility picks',
+    liveStems: [
+      'converter', 'detector', 'meter', 'tracker', 'viewer', 'extractor',
+      'resizer', 'calculator', 'logbook', 'scanner ocr', 'splitter', 'timer',
+    ],
     keywords: [
-      'ebook converter',
-      'speed camera detector',
-      'heic to jpg converter',
-      'decibel sound meter',
-      'passport photo maker',
-      'shift work calendar',
-      'obd2 car scanner',
-      'audio converter mp3',
-      'exif metadata editor',
-      'epub to pdf converter',
-      'lux light meter',
-      'medication pill reminder',
+      'ebook converter', 'speed camera detector', 'heic to jpg converter', 'decibel sound meter',
+      'passport photo maker', 'shift work calendar', 'obd2 car scanner', 'audio converter mp3',
+      'exif metadata editor', 'epub to pdf converter', 'lux light meter', 'medication pill reminder',
+      'pdf splitter offline', 'pantry expiry tracker', 'barbell plate calculator', 'ssh terminal client',
+      'subtitle editor srt', 'warranty receipt tracker', 'blood pressure logbook', 'ir universal remote',
+      'morse code trainer', 'sourdough bread calculator', 'wifi signal analyzer', 'djvu reader offline',
     ],
   },
   converters: {
@@ -36,19 +34,14 @@ export const NICHE_PACKS = {
     name: 'File & Format Converters',
     icon: '🔄',
     description: 'Specific format conversion tools with clear search intent and weak legacy leaders',
+    liveStems: ['to pdf', 'to jpg', 'to epub', 'to mp3', 'file converter', 'file viewer', 'converter offline'],
     keywords: [
-      'ebook converter',
-      'epub to pdf converter',
-      'heic to jpg converter',
-      'webp to png converter',
-      'svg converter',
-      'djvu reader',
-      'cbr cbz comic reader',
-      'odt document viewer',
-      'csv file viewer',
-      'xml json viewer',
-      'rtf to pdf converter',
-      'image resizer kb',
+      'ebook converter', 'epub to pdf converter', 'heic to jpg converter', 'webp to png converter',
+      'svg converter', 'djvu reader', 'cbr cbz comic reader', 'odt document viewer',
+      'csv file viewer', 'xml json viewer', 'rtf to pdf converter', 'image resizer kb',
+      'mobi to epub converter', 'azw3 to pdf converter', 'fb2 to epub', 'tiff to pdf converter',
+      'avif to jpg converter', 'psd file viewer', 'ai eps file viewer', 'dwg cad viewer offline',
+      'eml msg email viewer', 'vcf vcard converter', 'kml gpx converter', 'markdown to pdf',
     ],
   },
   driving: {
@@ -56,19 +49,28 @@ export const NICHE_PACKS = {
     name: 'Driving, GPS & Auto Tools',
     icon: '🚗',
     description: 'Driver utilities, alerts, diagnostics, and offline GPS helpers',
+    liveStems: ['speed camera', 'radar detector', 'obd2', 'speedometer', 'dashcam', 'car maintenance', 'gps offline'],
     keywords: [
-      'speed camera detector',
-      'hud speedometer gps',
-      'obd2 car scanner',
-      'parking timer reminder',
-      'fuel mileage tracker',
-      'car maintenance log',
-      'dashcam background recorder',
-      'gps coordinates converter',
-      'altimeter compass offline',
-      'toll road calculator',
-      'mileage expense logbook',
-      'ev charging map',
+      'speed camera detector', 'hud speedometer gps', 'obd2 car scanner', 'parking timer reminder',
+      'fuel mileage tracker', 'car maintenance log', 'dashcam background recorder', 'gps coordinates converter',
+      'altimeter compass offline', 'toll road calculator', 'mileage expense logbook', 'ev charging map',
+      'red light camera alert', 'car fault code reader', 'vin number decoder', 'tire pressure log',
+      'truck gps height route', 'motorcycle lean angle', 'boat anchor alarm gps', 'offline topo compass',
+      'car parking spot finder', 'driver fatigue alert',
+    ],
+  },
+  pdf_office: {
+    id: 'pdf_office',
+    name: 'PDF & Office Micro-Tools',
+    icon: '📄',
+    description: 'Single-purpose PDF splitting, compression, signing, OCR, and archive utilities',
+    liveStems: ['pdf split', 'pdf compress', 'pdf merge', 'pdf to', 'document viewer', 'zip extractor', 'ocr pdf'],
+    keywords: [
+      'pdf splitter offline', 'pdf compressor kb', 'pdf page remover', 'pdf signature maker',
+      'pdf password remover', 'scan to pdf id card', 'ocr pdf searchable', 'html to pdf converter',
+      'excel csv viewer', 'pptx viewer offline', 'zip rar 7z extractor', 'pdf watermark adder',
+      'pdf bookmark editor', 'pdf metadata editor', 'pdf page cropper', 'pdf dark mode reader',
+      'doc docx viewer offline', 'latex tex editor mobile', 'rtf text editor', 'epub annotator',
     ],
   },
   audio_media: {
@@ -76,19 +78,14 @@ export const NICHE_PACKS = {
     name: 'Audio & Media Utilities',
     icon: '🎧',
     description: 'Focused audio converters, editors, subtitle tools, and musician helpers',
+    liveStems: ['audio converter', 'mp3', 'flac', 'vocal remover', 'subtitle', 'sound meter', 'pitch changer'],
     keywords: [
-      'audio converter mp3',
-      'flac to mp3 converter',
-      'audio speed pitch changer',
-      'vocal remover karaoke',
-      'audio noise reducer',
-      'subtitle editor srt',
-      'video to gif maker',
-      'mp3 tag editor',
-      'guitar tuner metronome',
-      'frequency sound generator',
-      'hearing aid sound amplifier',
-      'ringtone cutter maker',
+      'audio converter mp3', 'flac to mp3 converter', 'audio speed pitch changer', 'vocal remover karaoke',
+      'audio noise reducer', 'subtitle editor srt', 'video to gif maker', 'mp3 tag editor',
+      'guitar tuner metronome', 'frequency sound generator', 'hearing aid sound amplifier', 'ringtone cutter maker',
+      'm4a to mp3 converter', 'wav to mp3 offline', 'ogg to mp3 converter', 'audio trimmer merger',
+      'bpm tempo detector', 'piano chord finder', 'voice memo transcriber', 'white noise tinnitus',
+      'audio spectrum analyzer', 'podcast chapter editor',
     ],
   },
   sensors_network: {
@@ -96,19 +93,14 @@ export const NICHE_PACKS = {
     name: 'Sensors, Hardware & Network',
     icon: '📡',
     description: 'Phone sensor meters, Bluetooth helpers, NFC, and local network utilities',
+    liveStems: ['decibel meter', 'wifi analyzer', 'bluetooth', 'nfc tag', 'light meter', 'metal detector', 'network tool'],
     keywords: [
-      'decibel sound meter',
-      'lux light meter',
-      'wifi signal analyzer',
-      'bluetooth battery monitor',
-      'exif metadata editor',
-      'wake on lan tool',
-      'nfc tag reader writer',
-      'usb otg file manager',
-      'ping traceroute network',
-      'stud finder sensor',
-      'emf magnetometer detector',
-      'bubble spirit level',
+      'decibel sound meter', 'lux light meter', 'wifi signal analyzer', 'bluetooth battery monitor',
+      'exif metadata editor', 'wake on lan tool', 'nfc tag reader writer', 'usb otg file manager',
+      'ping traceroute network', 'stud finder sensor', 'emf magnetometer detector', 'bubble spirit level',
+      'barometer pressure tracker', 'vibration seismometer', 'protractor angle meter', 'tachometer rpm meter',
+      'bluetooth device finder', 'lan ip port scanner', 'cell tower signal map', 'rfid tag reader',
+      'accelerometer data logger', 'laser tape measure ar',
     ],
   },
   photo_print: {
@@ -116,57 +108,110 @@ export const NICHE_PACKS = {
     name: 'Photo, Print & Scan Micro-Tools',
     icon: '🖼️',
     description: 'Single-purpose image sizing, passport photos, OCR, and printing helpers',
+    liveStems: ['passport photo', 'image resizer', 'photo compress', 'exif', 'color picker', 'watermark', 'ocr'],
     keywords: [
-      'passport id photo maker',
-      'image resizer kb mb',
-      'batch photo compressor',
-      'color picker hex camera',
-      'receipt scanner expense',
-      'business card scanner',
-      'handwriting to text ocr',
-      'photo metadata remover',
-      'grid photo splitter',
-      'watermark adder batch',
-      'pixel art sprite editor',
-      'photo dpi converter',
+      'passport id photo maker', 'image resizer kb mb', 'batch photo compressor', 'color picker hex camera',
+      'receipt scanner expense', 'business card scanner', 'handwriting to text ocr', 'photo metadata remover',
+      'grid photo splitter', 'watermark adder batch', 'pixel art sprite editor', 'photo dpi converter',
+      'visa photo size crop', 'print multiple photos pdf', 'svg icon viewer', 'photo timestamp camera',
+      'raw dng photo viewer', 'duplicate photo cleaner', 'pantone color matcher', 'font identifier camera',
     ],
   },
   trackers: {
     id: 'trackers',
-    name: 'Niche Trackers & Logs',
+    name: 'Niche Trackers & Health Logs',
     icon: '📋',
     description: 'Practical daily trackers for health logs, shifts, bills, pets, and warranties',
+    liveStems: ['shift calendar', 'pill reminder', 'blood pressure', 'symptom tracker', 'logbook', 'diary', 'reminder'],
     keywords: [
-      'shift work calendar',
-      'medication pill reminder',
-      'blood pressure logbook',
-      'plant watering reminder',
-      'subscription bill tracker',
-      'warranty receipt tracker',
-      'freelance invoice maker',
-      'migraine headache diary',
-      'pet vet vaccine tracker',
-      'interval tabata timer',
-      'blood sugar glucose log',
-      'water intake reminder',
+      'shift work calendar', 'medication pill reminder', 'blood pressure logbook', 'plant watering reminder',
+      'subscription bill tracker', 'warranty receipt tracker', 'freelance invoice maker', 'migraine headache diary',
+      'pet vet vaccine tracker', 'interval tabata timer', 'blood sugar glucose log', 'water intake reminder',
+      'allergy symptom diary', 'eczema skin tracker', 'tinnitus log tracker', 'sleep apnea snore log',
+      'sobriety days counter', 'habit streak widget', 'work hours timesheet', 'overtime pay tracker',
+    ],
+  },
+  finance_calc: {
+    id: 'finance_calc',
+    name: 'Finance, Tax & Trade Calculators',
+    icon: '💰',
+    description: 'Specialized financial, freelance, construction, and engineering calculators',
+    liveStems: ['calculator', 'emi calculator', 'tax calculator', 'invoice maker', 'split bill', 'loan calculator'],
+    keywords: [
+      'tip split calculator', 'loan emi calculator', 'gst vat tax calculator', 'hourly wage tracker',
+      'freelance time billing', 'rent split roommates', 'currency converter offline', 'compound interest calc',
+      'mortgage amortization', 'unit price grocery compare', 'fuel cost trip split', 'gold weight karat calc',
+      'brick concrete calculator', 'ohms law electrical calc', 'paint area calculator', 'board foot lumber calc',
+      'roof pitch stair calc', 'profit margin markup calc', 'salary paycheck tax calc', 'receipt mileage expense',
+    ],
+  },
+  study_learn: {
+    id: 'study_learn',
+    name: 'Study, Flashcards & Skills',
+    icon: '🎓',
+    description: 'Focused study timers, flashcards, reference sheets, and skill trainers',
+    liveStems: ['flashcard', 'study timer', 'morse code', 'periodic table', 'formula', 'quiz maker', 'typing'],
+    keywords: [
+      'spaced repetition flashcards', 'pomodoro study timer', 'math formula sheet', 'periodic table quiz',
+      'morse code trainer', 'sign language dictionary', 'braille translator', 'ipa phonetic keyboard',
+      'speed reading trainer', 'citation bibliography maker', 'chord progression trainer', 'ear training music',
+      'typing speed wpm test', 'kanji stroke order', 'exam countdown widget', 'voice flashcard study',
+      'mental math speed drill', 'chess endgame trainer', 'vocabulary root words', 'chemistry equation balancer',
+    ],
+  },
+  fitness_sports: {
+    id: 'fitness_sports',
+    name: 'Sports, Fitness & Outdoor Timers',
+    icon: '🏋️',
+    description: 'Niche sport scoreboards, round timers, outdoor GPS, and strength calculators',
+    liveStems: ['round timer', 'scoreboard', 'golf gps', 'fishing tide', 'pace calculator', 'workout timer'],
+    keywords: [
+      'emom amrap wod timer', 'boxing round timer', 'chess clock timer', 'golf rangefinder gps',
+      'fishing tide solunar', 'hiking trail altimeter', 'cycling cadence meter', 'swim lap counter',
+      'archery score tracker', 'pickleball scoreboard', 'tennis match scorekeeper', 'box breathing timer',
+      'stretching routine timer', 'jump rope counter', 'barbell plate calculator', 'one rep max calculator',
+      'running pace split calc', 'disc golf scorecard', 'badminton score keeper', 'darts scoreboard 501',
+    ],
+  },
+  home_pets: {
+    id: 'home_pets',
+    name: 'Home, Cooking, Pets & Family',
+    icon: '🏠',
+    description: 'Pantry inventory, kitchen timers, pet training, baby logs, and home care',
+    liveStems: ['pantry', 'expiry tracker', 'pet tracker', 'baby log', 'recipe converter', 'dog whistle', 'plant care'],
+    keywords: [
+      'pantry expiry tracker', 'fridge inventory list', 'recipe scaler converter', 'sourdough bread calculator',
+      'coffee brew ratio timer', 'aquarium water parameter', 'dog whistle trainer', 'cat clicker trainer',
+      'pet weight feeding log', 'baby contraction timer', 'breastfeeding pump log', 'chore chart kids',
+      'home maintenance schedule', 'moving box inventory', 'laundry care symbols', 'stain removal guide',
+      'garden planting calendar', 'meat smoking bbq timer', 'freezer food inventory', 'houseplant light meter',
     ],
   },
   remote_cast: {
     id: 'remote_cast',
-    name: 'Remotes, Casting & Smart Tools',
+    name: 'Remotes, Casting & Smart Home',
     icon: '📺',
     description: 'IR remotes, local file servers, casting utilities, and peripheral tools',
+    liveStems: ['ir remote', 'ac remote', 'tv remote', 'dlna cast', 'ftp server', 'bluetooth keyboard'],
     keywords: [
-      'ir universal tv remote',
-      'ac air conditioner remote',
-      'projector ir remote',
-      'dlna media server',
-      'iptv m3u player',
-      'bluetooth keyboard mouse',
-      'ftp wifi file server',
-      'wake pc remote shutdown',
-      'screen mirroring dlna',
-      'second screen pc display',
+      'ir universal tv remote', 'ac air conditioner remote', 'projector ir remote', 'dlna media server',
+      'iptv m3u player', 'bluetooth keyboard mouse', 'ftp wifi file server', 'wake pc remote shutdown',
+      'screen mirroring dlna', 'second screen pc display', 'roku wifi remote', 'soundbar ir remote',
+      'fan ir remote control', 'android tv touchpad', 'smb lan file explorer', 'local webdav server',
+    ],
+  },
+  dev_sysadmin: {
+    id: 'dev_sysadmin',
+    name: 'Developer, IT & SysAdmin Tools',
+    icon: '💻',
+    description: 'SSH clients, REST testers, subnet calculators, BLE scanners, and code utilities',
+    liveStems: ['ssh client', 'json viewer', 'ip calculator', 'bluetooth scanner', 'serial monitor', 'regex', 'mqtt'],
+    keywords: [
+      'ssh terminal client', 'http api rest tester', 'json formatter viewer', 'regex tester mobile',
+      'subnet ip cidr calculator', 'port scanner lan', 'dns lookup whois', 'hex binary converter',
+      'serial usb monitor', 'ble bluetooth scanner', 'mqtt client iot', 'sqlite database viewer',
+      'base64 encoder decoder', 'cron expression tester', 'ssl certificate checker', 'markdown wiki offline',
+      'jwt token decoder', 'mac address lookup', 'modbus tcp client', 'snmp monitor tool',
     ],
   },
 };
@@ -1084,28 +1129,233 @@ export async function expandSeedToCandidates(seed, { country = 'us', lang = 'en'
   };
 }
 
+/* ── Deterministic Daily / Weekly Rotation & Live Fresh Keyword Engine ── */
+const ROTATION_MODIFIERS = [
+  'offline', 'free', 'pro', 'maker', 'editor', 'viewer', 'reader', 'scanner',
+  'for android', 'app', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'l',
+  'm', 'n', 'o', 'p', 'r', 's', 't', 'v', 'w',
+];
+
+function hashString(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function seededShuffle(items, seedStr) {
+  const arr = [...items];
+  let state = hashString(seedStr) || 1;
+  const nextRand = () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function getPeriodMetadata(cadence = 'daily') {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+
+  if (cadence === 'weekly') {
+    // ISO week number (UTC)
+    const tmp = new Date(Date.UTC(y, now.getUTCMonth(), now.getUTCDate()));
+    const dayNum = tmp.getUTCDay() || 7;
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+    const weekStr = String(weekNo).padStart(2, '0');
+    return {
+      cadence: 'weekly',
+      periodKey: `${tmp.getUTCFullYear()}-W${weekStr}`,
+      periodLabel: `Week ${weekStr}, ${tmp.getUTCFullYear()}`,
+    };
+  }
+
+  return {
+    cadence: 'daily',
+    periodKey: `${y}-${m}-${d}`,
+    periodLabel: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
 /**
- * Returns metadata for all curated niche packs.
+ * Generates a FRESH batch of unseen app idea keywords for a Niche Pack using:
+ * 1) Date/week-seeded live Google Play Autocomplete harvesting (different stems & letters each day/week!)
+ * 2) Date/week-seeded rotation from the pack's deep keyword pool
+ * 3) Strict exclusion of already-seen keywords (excludeKeywords) & dead red-ocean traps
+ */
+export async function generateFreshPackKeywords({
+  pack = 'daily_fresh',
+  cadence = 'daily',
+  country = 'us',
+  lang = 'en',
+  limit = 10,
+  excludeKeywords = [],
+  skipDeadTraps = true,
+  nonce = '',
+} = {}) {
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 4), 16);
+  const selectedPack = NICHE_PACKS[pack] || NICHE_PACKS.daily_fresh;
+  const period = getPeriodMetadata(cadence === 'weekly' ? 'weekly' : 'daily');
+  const seedStr = `${selectedPack.id}:${period.periodKey}:${country}:${nonce || ''}`;
+
+  const excludeSet = new Set(
+    (Array.isArray(excludeKeywords) ? excludeKeywords : String(excludeKeywords || '').split(','))
+      .map(k => String(k || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  // 1. Pick rotating live autocomplete probes for TODAY / THIS WEEK
+  const stems = selectedPack.liveStems?.length ? selectedPack.liveStems : ['converter', 'tracker', 'meter', 'viewer'];
+  const rotatedStems = seededShuffle(stems, `${seedStr}:stems`).slice(0, 4);
+  const rotatedMods = seededShuffle(ROTATION_MODIFIERS, `${seedStr}:mods`).slice(0, 3);
+
+  const probes = [];
+  for (let i = 0; i < rotatedStems.length; i++) {
+    const stem = rotatedStems[i];
+    probes.push(`${stem} `);
+    probes.push(`${stem} ${rotatedMods[i % rotatedMods.length]}`);
+    probes.push(`${stem} ${rotatedMods[(i + 1) % rotatedMods.length]}`);
+  }
+
+  const suggestBatches = await mapLimit(probes.slice(0, 10), 6, (probe) =>
+    getSuggestCached(probe, { country, lang })
+  );
+
+  const liveDiscovered = [];
+  const skippedTraps = [];
+  const seenLocal = new Set();
+
+  for (const rawTerm of seededShuffle(suggestBatches.flat(), `${seedStr}:live`)) {
+    const term = String(rawTerm || '').trim().toLowerCase();
+    if (!term || term.length < 5 || term.length > 40) continue;
+    if (seenLocal.has(term) || excludeSet.has(term)) continue;
+    if (/\b(mod|apk|crack|hack|free fire|pubg|roblox|minecraft|game|games|wallpaper|ringtone|whatsapp|instagram|tiktok|facebook|youtube)\b/i.test(term)) continue;
+    seenLocal.add(term);
+
+    const trap = checkDeadNicheTrap(term);
+    if (skipDeadTraps && trap.isTrap) {
+      skippedTraps.push({ keyword: term, reason: trap.reason });
+      continue;
+    }
+
+    const words = term.split(/\s+/).length;
+    if (words >= 2 && words <= 4) {
+      liveDiscovered.push({ keyword: term, origin: 'live' });
+    }
+  }
+
+  // 2. Pick unseen rotated keywords from the pack's deep curated pool (or all packs for daily_fresh)
+  const poolBase = selectedPack.id === 'daily_fresh'
+    ? [...new Set(Object.values(NICHE_PACKS).flatMap(p => p.keywords))]
+    : selectedPack.keywords;
+
+  const rotatedPool = seededShuffle(poolBase, `${seedStr}:pool`)
+    .map(k => k.trim().toLowerCase())
+    .filter(k => !seenLocal.has(k) && !excludeSet.has(k))
+    .map(keyword => ({ keyword, origin: 'rotated' }));
+
+  // 3. Blend ~65% brand-new live Google Play autocomplete discoveries + ~35% unseen rotated deep-pool picks
+  const targetLive = Math.min(liveDiscovered.length, Math.ceil(safeLimit * 0.65));
+  const chosen = [
+    ...liveDiscovered.slice(0, targetLive),
+    ...rotatedPool.slice(0, safeLimit - targetLive),
+  ];
+
+  // Fill any remaining slots with extra live discoveries if pool was exhausted
+  if (chosen.length < safeLimit) {
+    const used = new Set(chosen.map(c => c.keyword));
+    for (const item of [...liveDiscovered.slice(targetLive), ...rotatedPool]) {
+      if (chosen.length >= safeLimit) break;
+      if (!used.has(item.keyword)) {
+        used.add(item.keyword);
+        chosen.push(item);
+      }
+    }
+  }
+
+  // Final safety fallback if user excluded literally every single keyword ever
+  let poolResetHint = false;
+  if (chosen.length < Math.min(4, safeLimit)) {
+    poolResetHint = true;
+    const used = new Set(chosen.map(c => c.keyword));
+    for (const kw of seededShuffle(poolBase, `${seedStr}:fallback`)) {
+      if (chosen.length >= safeLimit) break;
+      const lower = kw.toLowerCase();
+      if (!used.has(lower)) {
+        used.add(lower);
+        chosen.push({ keyword: lower, origin: 'rotated' });
+      }
+    }
+  }
+
+  return {
+    packId: selectedPack.id,
+    packName: selectedPack.name,
+    packIcon: selectedPack.icon,
+    cadence: period.cadence,
+    periodKey: period.periodKey,
+    periodLabel: period.periodLabel,
+    country,
+    lang,
+    liveCount: chosen.filter(c => c.origin === 'live').length,
+    rotatedCount: chosen.filter(c => c.origin === 'rotated').length,
+    excludedCount: excludeSet.size,
+    poolResetHint,
+    skippedTraps: skippedTraps.slice(0, 8),
+    items: chosen,
+    candidates: chosen.map(c => c.keyword),
+  };
+}
+
+/**
+ * Returns metadata for all 14 curated niche packs + current daily/weekly stamps.
  */
 export function listNichePacks() {
+  const daily = getPeriodMetadata('daily');
+  const weekly = getPeriodMetadata('weekly');
   return Object.values(NICHE_PACKS).map(p => ({
     id: p.id,
     name: p.name,
     icon: p.icon,
     description: p.description,
     count: p.keywords.length,
+    liveStemsCount: p.liveStems?.length || 0,
     keywords: p.keywords,
+    dailyKey: daily.periodKey,
+    dailyLabel: daily.periodLabel,
+    weeklyKey: weekly.periodKey,
+    weeklyLabel: weekly.periodLabel,
   }));
 }
 
 /**
- * Runs a full server-side batch discovery (for API callers) across a pack or custom seed.
+ * Runs a full server-side batch discovery (for API callers) across a fresh pack or custom seed.
  */
-export async function discoverIdeas({ pack = 'quick_mix', seed = '', country = 'us', lang = 'en', limit = 10, skipDeadTraps = true } = {}) {
+export async function discoverIdeas({
+  pack = 'daily_fresh',
+  cadence = 'daily',
+  seed = '',
+  country = 'us',
+  lang = 'en',
+  limit = 10,
+  skipDeadTraps = true,
+  excludeKeywords = [],
+} = {}) {
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 16);
   let candidates = [];
   let skippedTraps = [];
   let sourceLabel = '';
+  let periodMeta = getPeriodMetadata(cadence);
 
   if (seed && seed.trim()) {
     const expanded = await expandSeedToCandidates(seed, { country, lang, limit: safeLimit, skipDeadTraps });
@@ -1113,9 +1363,19 @@ export async function discoverIdeas({ pack = 'quick_mix', seed = '', country = '
     skippedTraps = expanded.skippedTraps;
     sourceLabel = `Expanded from "${seed.trim()}"`;
   } else {
-    const selectedPack = NICHE_PACKS[pack] || NICHE_PACKS.quick_mix;
-    candidates = selectedPack.keywords.slice(0, safeLimit);
-    sourceLabel = selectedPack.name;
+    const fresh = await generateFreshPackKeywords({
+      pack,
+      cadence,
+      country,
+      lang,
+      limit: safeLimit,
+      excludeKeywords,
+      skipDeadTraps,
+    });
+    candidates = fresh.candidates;
+    skippedTraps = fresh.skippedTraps;
+    sourceLabel = `${fresh.packName} (${fresh.periodLabel})`;
+    periodMeta = { cadence: fresh.cadence, periodKey: fresh.periodKey, periodLabel: fresh.periodLabel };
   }
 
   const evaluated = await mapLimit(candidates, 3, kw =>
@@ -1128,6 +1388,7 @@ export async function discoverIdeas({ pack = 'quick_mix', seed = '', country = '
 
   return {
     source: sourceLabel,
+    ...periodMeta,
     country,
     lang,
     total: ideas.length,

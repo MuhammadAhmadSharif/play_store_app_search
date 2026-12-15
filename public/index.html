@@ -106,22 +106,42 @@
           </div>
         </div>
 
-        <!-- Box 2: 1-Click Niche Pack Scout -->
+        <!-- Box 2: 1-Click Niche Pack Scout (14 Packs · Daily/Weekly Fresh Rotation) -->
         <div class="idea-control-card">
-          <div class="filter-section-label">2. One-Click Organic Niche Pack Scout</div>
-          <div class="idea-pack-grid" id="ideaPackGrid">
-            <!-- Populated from /api/ideas/packs -->
+          <div class="pack-header-bar">
+            <div class="filter-section-label" style="margin-bottom:0">2. One-Click Organic Niche Pack Scout (14 Packs)</div>
+            <div class="cadence-wrap">
+              <div class="segmented-control segmented-sm">
+                <button type="button" class="seg-btn active" data-idea-cadence="daily" onclick="setIdeaCadence('daily')">📅 Daily</button>
+                <button type="button" class="seg-btn" data-idea-cadence="weekly" onclick="setIdeaCadence('weekly')">🗓️ Weekly</button>
+              </div>
+              <span class="badge badge-green" id="ideaPeriodStamp">Fresh Today</span>
+            </div>
+          </div>
+          <div class="idea-pack-grid idea-pack-scroll" id="ideaPackGrid">
+            <!-- Populated from /api/ideas/packs (14 packs) -->
           </div>
           <div class="idea-btn-row" style="margin-top:4px">
             <div class="filter-group" style="min-width:110px">
               <select id="ideaScanLimit">
-                <option value="6">Scan 6 ideas (fast)</option>
-                <option value="10" selected>Scan 10 ideas</option>
-                <option value="12">Scan 12 ideas</option>
+                <option value="6">6 fresh ideas</option>
+                <option value="10" selected>10 fresh ideas</option>
+                <option value="12">12 fresh ideas</option>
               </select>
             </div>
-            <button class="btn-primary" id="ideaScoutPackBtn">🚀 Scout Selected Pack</button>
+            <button class="btn-primary" id="ideaScoutPackBtn">🚀 Scout Fresh Pack</button>
+            <button type="button" class="btn-outline idea-btn-secondary" id="ideaShufflePackBtn" title="Generate a brand-new set of live Play Store keywords right now">🎲 New Batch</button>
             <button class="btn-outline idea-stop-btn" id="ideaStopBtn" style="display:none">⏹ Stop Scan</button>
+          </div>
+          <div class="seen-memory-row">
+            <label class="idea-toggle-inline" style="margin-left:0">
+              <input type="checkbox" id="ideaSkipSeen" checked />
+              <span>Never repeat explored keywords</span>
+            </label>
+            <div class="seen-memory-right">
+              <span class="seen-count-pill" id="ideaSeenCount">0 explored</span>
+              <button type="button" class="chip chip-clear" id="ideaResetSeenBtn" style="padding:2px 8px;font-size:10px">↺ Reset</button>
+            </div>
           </div>
         </div>
       </div>
@@ -143,7 +163,7 @@
 
     <div class="results-area" id="ideaResults">
       <div class="empty-state" style="height:auto;padding:2.5rem 1rem">
-        <div class="empty-icon">💡</div>
+        <div class="empty-icon">✧</div>
         <p style="font-size:15px;color:var(--text);font-weight:500">Find Your Next 20–50+ Organic Downloads/Day Android App</p>
         <p class="empty-sub" style="max-width:560px;text-align:center;line-height:1.6">
           Click <strong>Scout Selected Pack</strong> to discover proven utility niches, enter any topic to expand live Google Play searches, or click <strong>⚡ Compare Winners vs Dead Demo</strong> to see how our live algorithm scores <em>Ebook Converter</em> &amp; <em>Speed Camera Detector</em> vs <em>QR Scanner</em> &amp; <em>Video Downloader</em>.
