@@ -16,13 +16,15 @@
     <span class="logo-text">Play<strong>Explorer</strong></span>
   </div>
   <nav class="sidebar-nav">
-    <button class="nav-item active" data-tab="ideas"><span class="nav-icon">💡</span> App Ideas</button>
+    <button class="nav-item active" data-tab="ideas"><span class="nav-icon">✧</span> App Ideas</button>
     <button class="nav-item" data-tab="search"><span class="nav-icon">⌕</span> Search</button>
     <button class="nav-item" data-tab="keywords"><span class="nav-icon">⌗</span> Keyword ASO</button>
+    <button class="nav-item" data-tab="studio"><span class="nav-icon">◈</span> ASO Studio</button>
     <button class="nav-item" data-tab="trending"><span class="nav-icon">↯</span> Trending</button>
     <button class="nav-item" data-tab="top"><span class="nav-icon">↑</span> Top Charts</button>
     <button class="nav-item" data-tab="lookup"><span class="nav-icon">◎</span> App Lookup</button>
     <button class="nav-item" data-tab="developer"><span class="nav-icon">✦</span> Developer</button>
+    <button class="nav-item" data-tab="saved"><span class="nav-icon">★</span> Saved <span class="nav-badge" id="savedNavBadge" style="display:none">0</span></button>
   </nav>
   <div class="sidebar-footer">
     <span class="powered-badge">Powered by google-play-scraper</span>
@@ -33,6 +35,7 @@
   <header class="topbar">
     <button class="menu-toggle" id="menuToggle">☰</button>
     <div class="topbar-title" id="topbarTitle">Organic App Idea Finder</div>
+    <button type="button" class="chip" id="copyShareUrlBtn" title="Copy shareable link to current tab & query">🔗 Share Link</button>
     <div class="topbar-lang">
       <select id="globalLang">
         <option value="en">🌐 EN</option>
@@ -539,6 +542,201 @@
     </div>
   </section>
 
+  <!-- PRO ASO STUDIO TAB (6 SPECIALIZED ASO TOOLS · ZERO API KEY) -->
+  <section class="tab-panel" id="tab-studio">
+    <div class="filter-bar">
+      <div class="studio-subnav" id="studioSubnav">
+        <button type="button" class="seg-btn active" data-studio="ranks" onclick="switchStudioTool('ranks')">📈 Rank Tracker</button>
+        <button type="button" class="seg-btn" data-studio="listing" onclick="switchStudioTool('listing')">✍️ Listing Optimizer</button>
+        <button type="button" class="seg-btn" data-studio="visual" onclick="switchStudioTool('visual')">🖼️ Visual Board</button>
+        <button type="button" class="seg-btn" data-studio="local" onclick="switchStudioTool('local')">🌍 Localization</button>
+        <button type="button" class="seg-btn" data-studio="gap" onclick="switchStudioTool('gap')">🕵️ Keyword Gap</button>
+        <button type="button" class="seg-btn" data-studio="privacy" onclick="switchStudioTool('privacy')">🛡️ Privacy &amp; iOS</button>
+      </div>
+
+      <!-- 1. RANK TRACKER CONTROLS -->
+      <div class="studio-control-pane active" id="studio-ctrl-ranks">
+        <div class="hint-bar">
+          <span class="hint-icon">📈</span>
+          <span>Track your published apps (e.g. Ebook Converter, Speed Camera Detector) across up to 20 keywords. Snapshots save locally so you can track rank gains (<strong>▲ / ▼</strong>) after every ASO update!</span>
+        </div>
+        <div class="studio-saved-projects" id="rankProjectsRow"></div>
+        <div class="filter-grid" style="grid-template-columns:1.4fr 2fr 150px auto">
+          <div class="filter-group">
+            <label>App Package ID</label>
+            <input type="text" class="search-input" id="rankAppId" placeholder="e.g. com.daemon.ebookconverter" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Target Keywords (comma-separated)</label>
+            <input type="text" class="search-input" id="rankKeywords" placeholder="ebook converter, epub to pdf, mobi converter, pdf to epub" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Country</label>
+            <select id="rankCountry">
+              <option value="us" selected>🇺🇸 United States</option>
+              <option value="gb">🇬🇧 United Kingdom</option>
+              <option value="de">🇩🇪 Germany</option>
+              <option value="fr">🇫🇷 France</option>
+              <option value="in">🇮🇳 India</option>
+              <option value="pk">🇵🇰 Pakistan</option>
+              <option value="ca">🇨🇦 Canada</option>
+              <option value="au">🇦🇺 Australia</option>
+              <option value="br">🇧🇷 Brazil</option>
+              <option value="es">🇪🇸 Spain</option>
+              <option value="tr">🇹🇷 Turkey</option>
+            </select>
+          </div>
+          <div class="filter-group" style="display:flex;align-items:flex-end;gap:6px">
+            <button type="button" class="btn-primary" id="rankCheckBtn">Check Ranks</button>
+            <button type="button" class="btn-outline" style="flex:0 0 auto;padding:8px 12px" id="rankSaveProjectBtn" title="Save app & keywords for daily tracking">★ Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. LISTING OPTIMIZER CONTROLS -->
+      <div class="studio-control-pane" id="studio-ctrl-listing">
+        <div class="hint-bar">
+          <span class="hint-icon">✍️</span>
+          <span>Draft and audit your Google Play Store listing before publishing. Checks Play char limits (<strong>30 / 80 / 4,000</strong>), keyword placement, <strong>density &amp; stuffing</strong>, policy red flags, and missing competitor terms.</span>
+        </div>
+        <div class="listing-editor-grid">
+          <div class="filter-group">
+            <label>App Title <span id="listTitleCounter" class="char-counter">0 / 30</span></label>
+            <input type="text" class="search-input" id="listTitle" placeholder="e.g. Ebook Converter: EPUB to PDF" style="padding:8px 11px;font-size:13px" />
+          </div>
+          <div class="filter-group">
+            <label>Short Description <span id="listShortCounter" class="char-counter">0 / 80</span></label>
+            <input type="text" class="search-input" id="listShort" placeholder="e.g. Fast offline EPUB, MOBI, AZW3 & PDF ebook converter. Batch convert with zero ads." style="padding:8px 11px;font-size:13px" />
+          </div>
+        </div>
+        <div class="filter-group">
+          <label>Full Description <span id="listFullCounter" class="char-counter">0 / 4000</span></label>
+          <textarea class="search-input listing-textarea" id="listFull" rows="4" placeholder="Paste your full Play Store description here (include bullet points and natural keywords)..."></textarea>
+        </div>
+        <div class="filter-grid" style="grid-template-columns:2fr 1.2fr 140px auto">
+          <div class="filter-group">
+            <label>Target Keywords (comma-separated)</label>
+            <input type="text" class="search-input" id="listKeywords" placeholder="ebook converter, epub to pdf, mobi to pdf, offline ebook" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Benchmark Against Top 3 For Keyword (Optional)</label>
+            <input type="text" class="search-input" id="listCompKeyword" placeholder="e.g. ebook converter" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Country</label>
+            <select id="listCountry">
+              <option value="us" selected>🇺🇸 US</option>
+              <option value="gb">🇬🇧 GB</option>
+              <option value="de">🇩🇪 DE</option>
+              <option value="in">🇮🇳 IN</option>
+              <option value="pk">🇵🇰 PK</option>
+            </select>
+          </div>
+          <div class="filter-group" style="display:flex;align-items:flex-end;gap:6px">
+            <button type="button" class="btn-primary" id="listAuditBtn">Audit Listing</button>
+            <button type="button" class="btn-outline" style="flex:0 0 auto;padding:8px 10px" id="listDemoBtn">Demo</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. VISUAL BOARD CONTROLS -->
+      <div class="studio-control-pane" id="studio-ctrl-visual">
+        <div class="hint-bar">
+          <span class="hint-icon">🖼️</span>
+          <span>Compare the <strong>Icons &amp; First 5 Screenshots</strong> of the Top 8 ranking apps side by side to spot visual patterns and design higher-CTR store graphics.</span>
+        </div>
+        <div class="search-row">
+          <input type="text" class="search-input" id="visualKeyword" placeholder="Enter niche keyword (e.g. ebook converter, speed camera detector, decibel meter)..." />
+          <div class="country-select-wrap" style="min-width:145px">
+            <select id="visualCountry" class="search-select">
+              <option value="us" selected>🇺🇸 US</option>
+              <option value="gb">🇬🇧 UK</option>
+              <option value="de">🇩🇪 DE</option>
+              <option value="in">🇮🇳 IN</option>
+              <option value="pk">🇵🇰 PK</option>
+              <option value="br">🇧🇷 BR</option>
+            </select>
+          </div>
+          <button type="button" class="btn-primary" id="visualLoadBtn">Load Visual Board</button>
+        </div>
+      </div>
+
+      <!-- 4. LOCALIZATION CONTROLS -->
+      <div class="studio-control-pane" id="studio-ctrl-local">
+        <div class="hint-bar">
+          <span class="hint-icon">🌍</span>
+          <span>Scan <strong>12 global markets in their native languages</strong> (German, French, Spanish, Portuguese, Turkish, Indonesian, Arabic, Japanese, etc.) to find high-demand markets where competitors haven't localized yet!</span>
+        </div>
+        <div class="search-row">
+          <input type="text" class="search-input" id="localKeyword" placeholder="Enter keyword to scan across 12 native storefronts (e.g. ebook converter, speed camera)..." />
+          <button type="button" class="btn-primary" id="localScanBtn">Scan 12 Markets</button>
+        </div>
+      </div>
+
+      <!-- 5. KEYWORD GAP CONTROLS -->
+      <div class="studio-control-pane" id="studio-ctrl-gap">
+        <div class="hint-bar">
+          <span class="hint-icon">🕵️</span>
+          <span><strong>Steal Missing Keywords:</strong> Enter your app's package ID + up to 3 top competitors to find keywords they rank Top 15 for that your app is missing.</span>
+        </div>
+        <div class="filter-grid" style="grid-template-columns:1.2fr 2fr 130px auto">
+          <div class="filter-group">
+            <label>Your App Package ID</label>
+            <input type="text" class="search-input" id="gapMyAppId" placeholder="e.g. com.ebook.converter.app.epub" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Competitor Package IDs (1–3, comma-separated)</label>
+            <input type="text" class="search-input" id="gapCompIds" placeholder="com.daemon.ebookconverter, com.pdftoepub.converter" style="padding:7px 10px;font-size:12.5px" />
+          </div>
+          <div class="filter-group">
+            <label>Country</label>
+            <select id="gapCountry">
+              <option value="us" selected>🇺🇸 US</option>
+              <option value="gb">🇬🇧 UK</option>
+              <option value="de">🇩🇪 DE</option>
+              <option value="in">🇮🇳 IN</option>
+              <option value="pk">🇵🇰 PK</option>
+            </select>
+          </div>
+          <div class="filter-group" style="display:flex;align-items:flex-end">
+            <button type="button" class="btn-primary" id="gapRunBtn">Find Keyword Gaps</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. PRIVACY & iOS CROSS-PLATFORM CONTROLS -->
+      <div class="studio-control-pane" id="studio-ctrl-privacy">
+        <div class="hint-bar">
+          <span class="hint-icon">🛡️</span>
+          <span>Compare competitor <strong>Google Play Data Safety &amp; Permissions</strong> (to position your app as privacy-first) OR compare <strong>Google Play vs. Apple iOS App Store</strong> opportunity side by side (free Apple iTunes API).</span>
+        </div>
+        <div class="search-row">
+          <input type="text" class="search-input" id="privacyKeyword" placeholder="Enter keyword (e.g. ebook converter, speed camera detector) or comma-separated package IDs..." />
+          <div class="country-select-wrap" style="min-width:140px">
+            <select id="privacyCountry" class="search-select">
+              <option value="us" selected>🇺🇸 US</option>
+              <option value="gb">🇬🇧 UK</option>
+              <option value="de">🇩🇪 DE</option>
+              <option value="ca">🇨🇦 CA</option>
+              <option value="au">🇦🇺 AU</option>
+              <option value="in">🇮🇳 IN</option>
+            </select>
+          </div>
+          <button type="button" class="btn-primary" id="crossPlatformBtn">📱 Play vs iOS</button>
+          <button type="button" class="btn-outline idea-btn-secondary" id="privacyCompareBtn">🛡️ Privacy &amp; Permissions</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="results-area" id="studioResults">
+      <div class="empty-state">
+        <div class="empty-icon">◈</div>
+        <p>Pro ASO Studio — 6 Specialized Tools with Zero API Keys</p>
+        <p class="empty-sub">Track your app's daily keyword rankings, audit Play Store listings, compare competitor screenshots, discover localization wins, spy on keyword gaps, and validate iOS vs. Android.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- TOP CHARTS TAB -->
   <section class="tab-panel" id="tab-top">
     <div class="filter-bar">
@@ -552,22 +750,44 @@
           </select>
         </div>
         <div class="filter-group">
+          <label>Country</label>
+          <select id="topCountry">
+            <option value="us" selected>🇺🇸 United States</option>
+            <option value="gb">🇬🇧 United Kingdom</option>
+            <option value="de">🇩🇪 Germany</option>
+            <option value="fr">🇫🇷 France</option>
+            <option value="in">🇮🇳 India</option>
+            <option value="pk">🇵🇰 Pakistan</option>
+            <option value="ca">🇨🇦 Canada</option>
+            <option value="au">🇦🇺 Australia</option>
+            <option value="br">🇧🇷 Brazil</option>
+            <option value="jp">🇯🇵 Japan</option>
+            <option value="sa">🇸🇦 Saudi Arabia</option>
+            <option value="ae">🇦🇪 UAE</option>
+            <option value="tr">🇹🇷 Turkey</option>
+          </select>
+        </div>
+        <div class="filter-group">
           <label>Category</label>
           <select id="topCategory"><option value="">All</option></select>
         </div>
         <div class="filter-group">
           <label>Results</label>
           <select id="topNum">
-            <option value="20">20</option>
-            <option value="50" selected>50</option>
-            <option value="100">100</option>
+            <option value="20">20 (Fastest)</option>
+            <option value="30" selected>30 (Balanced)</option>
+            <option value="50">50</option>
           </select>
         </div>
       </div>
-      <button class="btn-primary" id="topBtn">Load Charts</button>
+      <div class="idea-btn-row">
+        <button class="btn-primary" id="topBtn">Load Charts</button>
+        <button type="button" class="chip" onclick="quickTopIndie('TOOLS')">⚡ Indie Tools in Charts</button>
+        <button type="button" class="chip" onclick="quickTopIndie('PRODUCTIVITY')">⚡ Indie Productivity</button>
+      </div>
     </div>
     <div class="results-area" id="topResults">
-      <div class="empty-state"><div class="empty-icon">↑</div><p>Load top charts to explore trending apps</p></div>
+      <div class="empty-state"><div class="empty-icon">↑</div><p>Load top charts by country &amp; category — spot indie apps breaking into Top Charts</p></div>
     </div>
   </section>
 
@@ -575,20 +795,32 @@
   <section class="tab-panel" id="tab-lookup">
     <div class="filter-bar">
       <div class="search-row">
-        <input class="search-input" id="lookupId" type="text" placeholder="Package name e.g. com.spotify.music" />
+        <input class="search-input" id="lookupId" type="text" placeholder="Package name e.g. com.daemon.ebookconverter or com.spotify.music" />
+        <div class="country-select-wrap" style="min-width:145px">
+          <select id="lookupCountry" class="search-select">
+            <option value="us" selected>🇺🇸 US</option>
+            <option value="gb">🇬🇧 UK</option>
+            <option value="de">🇩🇪 DE</option>
+            <option value="in">🇮🇳 IN</option>
+            <option value="pk">🇵🇰 PK</option>
+          </select>
+        </div>
         <button class="btn-primary" id="lookupBtn">Fetch</button>
       </div>
       <div class="quick-ids">
         <span class="preset-label">Examples:</span>
+        <button class="chip" onclick="quickLookup('com.daemon.ebookconverter')">Ebook Converter</button>
+        <button class="chip" onclick="quickLookup('com.vialsoft.radarbot_free')">Radarbot</button>
         <button class="chip" onclick="quickLookup('com.google.android.apps.translate')">Translate</button>
         <button class="chip" onclick="quickLookup('com.spotify.music')">Spotify</button>
-        <button class="chip" onclick="quickLookup('com.whatsapp')">WhatsApp</button>
-        <button class="chip" onclick="quickLookup('com.instagram.android')">Instagram</button>
-        <button class="chip" onclick="quickLookup('com.netflix.mediaclient')">Netflix</button>
+        <label class="idea-toggle-inline">
+          <input type="checkbox" id="lookupIncludePrivacy" checked />
+          <span>Include Data Safety &amp; Permissions</span>
+        </label>
       </div>
     </div>
     <div class="results-area" id="lookupResults">
-      <div class="empty-state"><div class="empty-icon">◎</div><p>Enter a package name to fetch full app details</p></div>
+      <div class="empty-state"><div class="empty-icon">◎</div><p>Enter a package name for full details, keywords, velocity, Data Safety &amp; permissions</p></div>
     </div>
   </section>
 
@@ -596,28 +828,56 @@
   <section class="tab-panel" id="tab-developer">
     <div class="filter-bar">
       <div class="search-row">
-        <input class="search-input" id="devId" type="text" placeholder="Developer ID e.g. 5700313618786177705" />
-        <button class="btn-primary" id="devBtn">Fetch Apps</button>
-      </div>
-      <div class="filter-grid">
-        <div class="filter-group">
-          <label>Results</label>
-          <select id="devNum">
-            <option value="20">20</option>
-            <option value="50" selected>50</option>
+        <input class="search-input" id="devId" type="text" placeholder="Developer ID or Name e.g. 5700313618786177705 or Spotify AB" />
+        <div class="country-select-wrap" style="min-width:145px">
+          <select id="devCountry" class="search-select">
+            <option value="us" selected>🇺🇸 US</option>
+            <option value="gb">🇬🇧 UK</option>
+            <option value="de">🇩🇪 DE</option>
+            <option value="in">🇮🇳 IN</option>
+            <option value="pk">🇵🇰 PK</option>
           </select>
         </div>
+        <button class="btn-primary" id="devBtn">Analyze Portfolio</button>
       </div>
       <div class="quick-ids">
         <span class="preset-label">Examples:</span>
         <button class="chip" onclick="quickDev('5700313618786177705')">Google LLC</button>
         <button class="chip" onclick="quickDev('Spotify AB')">Spotify AB</button>
         <button class="chip" onclick="quickDev('Meta Platforms, Inc.')">Meta</button>
+        <div class="filter-group" style="margin-left:auto;min-width:110px">
+          <select id="devNum">
+            <option value="15">Top 15 apps</option>
+            <option value="25" selected>Top 25 apps</option>
+            <option value="40">Top 40 apps</option>
+          </select>
+        </div>
       </div>
     </div>
     <div class="results-area" id="devResults">
-      <div class="empty-state"><div class="empty-icon">✦</div><p>Enter a developer ID to see all their apps</p></div>
+      <div class="empty-state"><div class="empty-icon">✦</div><p>Study any developer or indie studio's full portfolio, total installs, ratings &amp; niches</p></div>
     </div>
+  </section>
+
+  <!-- SAVED WATCHLIST & IDEA SHORTLIST TAB -->
+  <section class="tab-panel" id="tab-saved">
+    <div class="filter-bar">
+      <div class="mode-switch-row">
+        <div>
+          <div class="filter-section-label" style="margin-bottom:2px">Persistent Workspace (Browser LocalStorage)</div>
+          <div style="font-size:12.5px;color:var(--text2)">Your saved Green Ocean ideas, watched apps, and rank-tracking projects. Export anytime as JSON backup.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-outline" style="flex:0 0 auto" id="savedExportJsonBtn">⬇ Export JSON Backup</button>
+          <label class="btn-outline" style="flex:0 0 auto;cursor:pointer">
+            ⬆ Import JSON
+            <input type="file" id="savedImportJsonInput" accept="application/json" style="display:none" />
+          </label>
+          <button type="button" class="chip chip-clear" id="savedClearAllBtn">✕ Clear All</button>
+        </div>
+      </div>
+    </div>
+    <div class="results-area" id="savedResults"></div>
   </section>
 </main>
 
@@ -631,5 +891,6 @@
 
 <script src="/config.js"></script>
 <script src="/js/app.js"></script>
+<script src="/js/asoSuite.js"></script>
 </body>
 </html>

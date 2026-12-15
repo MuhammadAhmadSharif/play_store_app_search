@@ -92,7 +92,14 @@ play-explorer/
 | GET | `/api/trending/presets` | Curated breakout discovery presets (Utilities, Driving, AI, Charts, Games) |
 | GET | `/api/trending/plan` | Build a bounded, timeout-safe source plan for live trending scans |
 | POST | `/api/trending/batch` | Stream a batch of trending sources with daily velocity & breakout scoring |
-| GET | `/api/cache-stats` | Shared in-memory app/autocomplete/search cache statistics |
+| GET | `/api/cache-stats` | Shared in-memory app/autocomplete/search/privacy/iOS cache stats |
+| POST | `/api/aso/rank-check` | Live Top 50 Keyword Rank Tracker for any app across up to 20 keywords |
+| POST | `/api/aso/listing-audit` | Store Listing Optimizer & Keyword Density Auditor (30/80/4000 limits) |
+| GET | `/api/aso/visual-board?q=` | Top 8 Visual Storefront & Screenshot Gallery Comparator |
+| GET | `/api/aso/localization?q=` | 12-market native-language Localization Opportunity Finder |
+| POST | `/api/aso/keyword-gap` | Competitor Keyword Gap Spy (find missing ranking keywords) |
+| GET | `/api/aso/privacy-compare` | Google Play Data Safety & Permissions comparator |
+| GET | `/api/aso/cross-platform?q=` | Google Play vs. Apple iOS App Store cross-platform validator |
 | GET | `/api/search` | Search or browse apps (supports `allCategories=true` & shared cache) |
 | GET | `/api/app/:appId` | Full app detail (includes `released` date) |
 | GET | `/api/top` | Top charts |

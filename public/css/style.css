@@ -2047,3 +2047,189 @@ body {
   gap: 1rem;
   animation: fadeIn 0.25s ease;
 }
+
+/* ── Sidebar Saved Count Badge ──────────────────────── */
+.nav-badge {
+  margin-left: auto;
+  background: var(--accent);
+  color: #000;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+}
+
+/* ── Pro ASO Studio ─────────────────────────────────── */
+.studio-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+}
+.studio-control-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.studio-control-pane.active { display: flex; }
+
+.studio-saved-projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.studio-saved-projects:empty { display: none; }
+
+.listing-editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+}
+@media (max-width: 800px) {
+  .listing-editor-grid { grid-template-columns: 1fr; }
+}
+.listing-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 92px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.char-counter {
+  float: right;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--accent);
+}
+.char-counter.over { color: var(--red); font-weight: 700; }
+
+/* Rank Delta pills */
+.rank-delta-up { color: var(--accent); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.rank-delta-down { color: var(--red); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.rank-delta-flat { color: var(--text3); font-family: var(--mono); font-size: 11px; }
+
+/* Visual Storefront & Screenshot Board */
+.visual-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.visual-row-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.visual-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.visual-app-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.visual-shots-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.visual-shot-img {
+  height: 195px;
+  border-radius: 8px;
+  border: 1px solid var(--border2);
+  object-fit: cover;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.visual-shot-img:hover {
+  transform: scale(1.02);
+  border-color: var(--accent);
+}
+
+/* Cross-Platform Dual Grid */
+.dual-platform-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .dual-platform-grid { grid-template-columns: 1fr; }
+}
+
+/* Privacy Cards */
+.privacy-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+.privacy-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Saved Workspace Grid */
+.saved-sections-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.saved-section-box {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.saved-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+/* Detail description & privacy block */
+.detail-full-desc {
+  font-size: 12.5px;
+  color: var(--text2);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.privacy-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

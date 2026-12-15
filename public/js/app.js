@@ -146,12 +146,32 @@ function detailView(app) {
        </div>`
     : '';
 
+  const watched = typeof window.isAppWatched === 'function' && window.isAppWatched(app.appId);
+  const fullDescHtml = app.description
+    ? `<div class="detail-section-title">Full Store Description (${app.description.length.toLocaleString()} chars)</div><div class="detail-full-desc">${escHtml(app.description)}</div>`
+    : '';
+  let privacyHtml = '';
+  if (app.dataSafety || (Array.isArray(app.permissions) && app.permissions.length)) {
+    const sharedCnt = app.dataSafety?.sharedData?.length || 0;
+    const collCnt = app.dataSafety?.collectedData?.length || 0;
+    const permCnt = Array.isArray(app.permissions) ? app.permissions.length : 0;
+    privacyHtml = `
+      <div class="detail-section-title">Data Safety &amp; Permissions</div>
+      <div class="privacy-summary-pills">
+        <span class="badge ${sharedCnt === 0 ? 'badge-green' : 'badge-orange'}">Shared Data: ${sharedCnt}</span>
+        <span class="badge ${collCnt === 0 ? 'badge-green' : 'badge-yellow'}">Collected Data: ${collCnt}</span>
+        <span class="badge badge-gray">Permissions: ${permCnt}</span>
+      </div>
+      ${permCnt ? `<div style="font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:6px">${escHtml(app.permissions.slice(0, 8).map(p => p.permission || String(p)).join(' · '))}</div>` : ''}
+    `;
+  }
+
   return `
 <div class="detail-card">
   <div class="detail-hero">${icon}
     <div>
-      <div class="detail-title">${app.title||'Unknown'}</div>
-      <div class="detail-dev">${app.developer||'—'} · <span style="color:var(--text3);font-size:11px;font-family:var(--mono)">${app.appId||''}</span></div>
+      <div class="detail-title">${escHtml(app.title||'Unknown')}</div>
+      <div class="detail-dev">${escHtml(app.developer||'—')} · <span style="color:var(--text3);font-size:11px;font-family:var(--mono)">${escHtml(app.appId||'')}</span></div>
       <div class="detail-badges">${makeBadges(app)}</div>
     </div>
   </div>
@@ -159,12 +179,14 @@ function detailView(app) {
     <div class="dstat"><div class="dstat-label">Installs</div><div class="dstat-value green">${fmtInstalls(app.minInstalls)}</div></div>
     <div class="dstat"><div class="dstat-label">Rating</div><div class="dstat-value yellow">${fmtRating(app.score)}</div></div>
     <div class="dstat"><div class="dstat-label">Reviews</div><div class="dstat-value">${fmtNum(app.reviews)}</div></div>
-    <div class="dstat"><div class="dstat-label">Price</div><div class="dstat-value">${app.priceText||(app.free?'Free':'—')}</div></div>
+    <div class="dstat"><div class="dstat-label">Est. Velocity</div><div class="dstat-value">${app.estDailyVel ? fmtNum(app.estDailyVel) + '/d' : (app.priceText||(app.free?'Free':'—'))}</div></div>
   </div>
   <div class="detail-body">
-    ${app.summary?`<div class="detail-section-title">Summary</div><div class="detail-summary">${app.summary}</div>`:''}
+    ${app.summary?`<div class="detail-section-title">Summary</div><div class="detail-summary">${escHtml(app.summary)}</div>`:''}
     ${screenshots}
-    ${app.recentChanges?`<div class="detail-section-title">Recent changes</div><div class="detail-summary">${app.recentChanges}</div>`:''}
+    ${fullDescHtml}
+    ${privacyHtml}
+    ${app.recentChanges?`<div class="detail-section-title">Recent changes</div><div class="detail-summary">${escHtml(app.recentChanges)}</div>`:''}
     <div class="detail-section-title">Details</div>
     <div class="detail-meta-grid">
       <div class="meta-item"><div class="meta-key">Released</div><div class="meta-val">${fmtDate(app.released)}</div></div>
@@ -177,12 +199,14 @@ function detailView(app) {
       <div class="meta-item"><div class="meta-key">Ratings count</div><div class="meta-val">${fmtNum(app.ratings)}</div></div>
     </div>
     ${kwHtml}
-    <div class="detail-actions">
-      <button class="btn-outline" onclick="quickAnalyzeKeyword('${(app.title||'').replace(/'/g, "\\'")}')">Analyze Title Keyword ⌗</button>
-      <button class="btn-outline" onclick="loadSimilar('${app.appId}')">Similar apps</button>
-      <button class="btn-outline" onclick="loadReviews('${app.appId}')">Reviews</button>
-      ${app.developerId?`<button class="btn-outline" onclick="loadDev('${app.developerId}')">More by dev</button>`:''}
-      <a class="btn-accent" href="${app.url}" target="_blank" rel="noopener">View on Play Store ↗</a>
+    <div class="detail-actions" style="flex-wrap:wrap">
+      <button class="btn-outline" onclick="this.textContent=toggleWatchApp('${escJs(app.appId)}','${escJs(app.title||'')}','${escJs(app.developer||'')}','${escJs(app.installs||fmtInstalls(app.minInstalls))}','${escJs(fmtRating(app.score))}','${escJs(app.icon||'')}')?'★ Watched':'☆ Watch'">${watched ? '★ Watched' : '☆ Watch'}</button>
+      <button class="btn-outline" onclick="trackAppInStudio('${escJs(app.appId)}', '${escJs(deriveNichePhrase(app))}')">📈 Track Ranks</button>
+      <button class="btn-outline" onclick="quickAnalyzeKeyword('${escJs(app.title||'')}')">Analyze Title ⌗</button>
+      <button class="btn-outline" onclick="loadSimilar('${escJs(app.appId)}')">Similar apps</button>
+      <button class="btn-outline" onclick="loadReviews('${escJs(app.appId)}')">Reviews</button>
+      ${app.developerId?`<button class="btn-outline" onclick="loadDev('${escJs(app.developerId)}')">More by dev</button>`:''}
+      <a class="btn-accent" href="${app.url}" target="_blank" rel="noopener">Play Store ↗</a>
     </div>
     <div id="detail-extra"></div>
   </div>
@@ -841,46 +865,143 @@ function quickDiscover(days, category) {
   runSearch();
 }
 
-/* ── Top Charts ─────────────────────────────────────── */
+/* ── Top Charts (Country-Aware + Indie Filter + CSV) ── */
+const topState = { apps: [], onlyIndie: false, country: 'us' };
+
+window.toggleTopIndie = function(val) {
+  topState.onlyIndie = Boolean(val);
+  renderTopResults();
+};
+
+window.exportTopCsv = function() {
+  const apps = topState.onlyIndie ? topState.apps.filter(a => (a.minInstalls || 0) <= 100000) : topState.apps;
+  if (!apps.length) return;
+  downloadCsv(
+    `play-top-charts-${topState.country}.csv`,
+    ['Rank', 'Title', 'App ID', 'Developer', 'Genre', 'Installs', 'Rating', 'Velocity/Day', 'Released', 'URL'],
+    apps.map((a, i) => [i + 1, a.title, a.appId, a.developer, a.genre, a.installs || a.minInstalls, a.score, a.estDailyVel || '', a.released || '', a.url])
+  );
+};
+
+function renderTopResults() {
+  const out = document.getElementById('topResults');
+  if (!out) return;
+  const indieCount = topState.apps.filter(a => (a.minInstalls || 0) <= 100000).length;
+  const filtered = topState.onlyIndie ? topState.apps.filter(a => (a.minInstalls || 0) <= 100000) : topState.apps;
+  const toolbar = topState.apps.length ? `
+    <div class="results-toolbar">
+      <div class="results-toolbar-left">
+        <button type="button" class="chip ${!topState.onlyIndie ? 'active-filter' : ''}" onclick="toggleTopIndie(false)">All Charts (${topState.apps.length})</button>
+        <button type="button" class="chip ${topState.onlyIndie ? 'active-filter' : ''}" onclick="toggleTopIndie(true)">⚡ Indie ≤100K (${indieCount})</button>
+      </div>
+      <div class="results-toolbar-right">
+        <button type="button" class="chip" onclick="exportTopCsv()">⬇ Export CSV</button>
+      </div>
+    </div>
+  ` : '';
+  const meta = `Showing <span>${filtered.length}</span> apps in <span>${topState.country.toUpperCase()}</span> charts`;
+  renderGrid(out, filtered, true, meta, toolbar);
+}
+
 async function runTop() {
-  const btn=document.getElementById('topBtn'), out=document.getElementById('topResults');
-  btn.disabled=true; renderLoading(out);
-  const params=new URLSearchParams({ collection:document.getElementById('topCollection').value, category:document.getElementById('topCategory').value, num:document.getElementById('topNum').value, lang:document.getElementById('globalLang').value });
+  const btn = document.getElementById('topBtn'), out = document.getElementById('topResults');
+  btn.disabled = true;
+  const country = document.getElementById('topCountry')?.value || 'us';
+  renderLoading(out, `Loading ${country.toUpperCase()} Top Charts with install & velocity enrichment...`);
+  const params = new URLSearchParams({
+    collection: document.getElementById('topCollection').value,
+    category: document.getElementById('topCategory').value,
+    num: document.getElementById('topNum').value,
+    country,
+    lang: document.getElementById('globalLang').value,
+    enrich: 'true',
+  });
   try {
-    const data=await fetchJson(`${API}/api/top?${params}`);
-    renderGrid(out,data.apps,true);
-  } catch(e) { renderError(out,e.message); }
-  btn.disabled=false;
+    const data = await fetchJson(`${API}/api/top?${params}`);
+    topState.apps = data.apps || [];
+    topState.country = country;
+    renderTopResults();
+  } catch (e) { renderError(out, e.message); }
+  btn.disabled = false;
 }
 
-/* ── Lookup ─────────────────────────────────────────── */
+window.quickTopIndie = function(category) {
+  switchTab('top');
+  const catEl = document.getElementById('topCategory');
+  if (catEl) catEl.value = category || '';
+  topState.onlyIndie = true;
+  runTop();
+};
+
+/* ── Lookup (With Country + Data Safety & Permissions) ─ */
 async function runLookup(appId) {
-  const id=appId||document.getElementById('lookupId').value.trim();
-  if(!id) return;
-  const btn=document.getElementById('lookupBtn'), out=document.getElementById('lookupResults');
-  btn.disabled=true; renderLoading(out);
+  const id = appId || document.getElementById('lookupId').value.trim();
+  if (!id) return;
+  const btn = document.getElementById('lookupBtn'), out = document.getElementById('lookupResults');
+  const country = document.getElementById('lookupCountry')?.value || 'us';
+  const includePrivacy = document.getElementById('lookupIncludePrivacy')?.checked !== false;
+  btn.disabled = true;
+  renderLoading(out, `Fetching full details${includePrivacy ? ', Data Safety & Permissions' : ''} for ${id}...`);
   try {
-    const data=await fetchJson(`${API}/api/app/${encodeURIComponent(id)}?lang=${document.getElementById('globalLang').value}`);
-    out.innerHTML=detailView(data);
-  } catch(e) { renderError(out,e.message); }
-  btn.disabled=false;
+    const data = await fetchJson(`${API}/api/app/${encodeURIComponent(id)}?lang=${document.getElementById('globalLang').value}&country=${country}&includePrivacy=${includePrivacy}`);
+    out.innerHTML = detailView(data);
+  } catch (e) { renderError(out, e.message); }
+  btn.disabled = false;
 }
-function quickLookup(id){ document.getElementById('lookupId').value=id; runLookup(id); }
+function quickLookup(id) { document.getElementById('lookupId').value = id; runLookup(id); }
 
-/* ── Developer ──────────────────────────────────────── */
+/* ── Developer Portfolio Analytics + CSV ────────────── */
+let lastDevData = null;
+
+window.exportDevCsv = function() {
+  if (!lastDevData?.apps?.length) return;
+  downloadCsv(
+    `developer-${(lastDevData.portfolio?.developerName || 'portfolio').replace(/[^a-z0-9]+/gi, '-')}.csv`,
+    ['Title', 'App ID', 'Genre', 'Installs', 'Rating', 'Velocity/Day', 'Released', 'Updated', 'Free', 'Ads', 'IAP'],
+    lastDevData.apps.map(a => [a.title, a.appId, a.genre, a.installs || a.minInstalls, a.score, a.estDailyVel || '', a.released || '', a.updated ? fmtDate(a.updated) : '', a.free, a.adSupported, a.offersIAP])
+  );
+};
+
 async function runDev(devId) {
-  const id=devId||document.getElementById('devId').value.trim();
-  if(!id) return;
-  const btn=document.getElementById('devBtn'), out=document.getElementById('devResults');
-  btn.disabled=true; renderLoading(out);
-  const params=new URLSearchParams({ num:document.getElementById('devNum').value, lang:document.getElementById('globalLang').value });
+  const id = devId || document.getElementById('devId').value.trim();
+  if (!id) return;
+  const btn = document.getElementById('devBtn'), out = document.getElementById('devResults');
+  const country = document.getElementById('devCountry')?.value || 'us';
+  btn.disabled = true;
+  renderLoading(out, `Analyzing developer portfolio for "${id}"...`);
+  const params = new URLSearchParams({
+    num: document.getElementById('devNum').value,
+    lang: document.getElementById('globalLang').value,
+    country,
+  });
   try {
-    const data=await fetchJson(`${API}/api/developer/${encodeURIComponent(id)}?${params}`);
-    renderGrid(out,data.apps,false);
-  } catch(e) { renderError(out,e.message); }
-  btn.disabled=false;
+    const data = await fetchJson(`${API}/api/developer/${encodeURIComponent(id)}?${params}`);
+    lastDevData = data;
+    const p = data.portfolio;
+    const portfolioHtml = p ? `
+      <div class="idea-summary-strip">
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Studio / Developer</div><div class="idea-sum-val" style="font-size:14px">${escHtml(p.developerName)}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Apps Analyzed</div><div class="idea-sum-val">${p.totalApps}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Total Min Installs</div><div class="idea-sum-val green">${fmtInstalls(p.totalMinInstalls)}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Avg Rating</div><div class="idea-sum-val">${p.avgRating || '—'}★</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Monetization Mix</div><div class="idea-sum-val" style="font-size:13px">${p.adSupportedCount} Ads · ${p.iapCount} IAP</div></div>
+      </div>
+      <div class="results-toolbar">
+        <div class="results-toolbar-left">
+          <span class="preset-label">Top Genres:</span>
+          ${(p.topGenres || []).map(g => `<span class="badge badge-blue">${escHtml(g.genre)} (${g.count})</span>`).join('')}
+          ${p.newestRelease ? `<span class="badge badge-green">Newest: ${escHtml(p.newestRelease.title)} (${fmtDate(p.newestRelease.released)})</span>` : ''}
+        </div>
+        <div class="results-toolbar-right">
+          <button type="button" class="chip" onclick="exportDevCsv()">⬇ Export CSV</button>
+        </div>
+      </div>
+    ` : '';
+    renderGrid(out, data.apps || [], false, `Portfolio: <span>${data.total}</span> apps by <span>${escHtml(p?.developerName || id)}</span>`, portfolioHtml);
+  } catch (e) { renderError(out, e.message); }
+  btn.disabled = false;
 }
-function quickDev(id){ document.getElementById('devId').value=id; runDev(id); }
+function quickDev(id) { document.getElementById('devId').value = id; runDev(id); }
 
 /* ── Modal ──────────────────────────────────────────── */
 async function openDetail(appId) {
@@ -889,7 +1010,7 @@ async function openDetail(appId) {
   overlay.classList.add('open');
   body.innerHTML=`<div class="loading-state"><div class="spinner"></div><span>Loading…</span></div>`;
   try {
-    const data=await fetchJson(`${API}/api/app/${encodeURIComponent(appId)}?lang=${document.getElementById('globalLang').value}`);
+    const data=await fetchJson(`${API}/api/app/${encodeURIComponent(appId)}?lang=${document.getElementById('globalLang').value}&includePrivacy=true`);
     body.innerHTML=detailView(data);
   } catch(e) { body.innerHTML=`<div class="error-state">⚠ ${e.message}</div>`; }
 }
@@ -942,10 +1063,12 @@ const tabTitles={
   ideas: 'Organic App Idea Finder',
   search: 'Search Apps',
   keywords: 'Keyword ASO & Volume Intelligence',
+  studio: 'Pro ASO Studio',
   trending: 'Trending Discovery',
   top: 'Top Charts',
   lookup: 'App Lookup',
-  developer: 'Developer Apps'
+  developer: 'Developer Portfolio',
+  saved: 'Saved Watchlist & Shortlist'
 };
 function switchTab(name) {
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active',el.dataset.tab===name));
@@ -1319,6 +1442,12 @@ function renderKeywordReport(el, data) {
           <button class="btn-accent" style="flex:0 0 auto" onclick="openIdeaBlueprint('${escJs(keyword)}', '${escJs(country)}')">
             🛠 Build Blueprint
           </button>
+          <button class="btn-outline" style="flex:0 0 auto" onclick="openStudioToolWithKeyword('visual', '${escJs(keyword)}', '${escJs(country)}')">
+            🖼️ Screenshots
+          </button>
+          <button class="btn-outline" style="flex:0 0 auto" onclick="openStudioToolWithKeyword('local', '${escJs(keyword)}')">
+            🌍 12 Markets
+          </button>
           <button class="btn-outline" style="flex:0 0 auto" onclick="loadCountryComparison('${escJs(keyword)}')" id="compareCountriesBtn">
             🌐 Global (8)
           </button>
@@ -1504,7 +1633,7 @@ async function loadCountryComparison(keyword) {
 }
 
 /* ── Organic App Idea Finder (Zero AI API Key) ──────── */
-const ideaState = {
+const ideaState = window.ideaState = {
   packs: [],
   selectedPack: 'quick_mix',
   ideas: [],
@@ -1692,7 +1821,13 @@ function renderIdeaCard(idea) {
 
       <div class="idea-card-actions">
         <button class="btn-accent" onclick="openIdeaBlueprint('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')">
-          🛠 Build Blueprint &amp; Pain Points
+          🛠 Blueprint
+        </button>
+        <button class="btn-outline" style="flex:0 0 auto" onclick="toggleSaveIdea('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}', ${idea.organicScore || 0}, '${escJs(idea.verdict?.label || '')}', '${escJs(idea.estimatedDaily?.label || '')}')" title="Save idea to your persistent shortlist">
+          ${typeof window.isIdeaSaved === 'function' && window.isIdeaSaved(idea.keyword, idea.country || 'us') ? '★ Saved' : '☆ Save'}
+        </button>
+        <button class="btn-outline" style="flex:0 0 auto" onclick="openStudioToolWithKeyword('privacy', '${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')" title="Compare Google Play vs Apple iOS App Store">
+          📱 iOS
         </button>
         <button class="btn-outline" style="flex:0 0 auto" onclick="quickAnalyzeKeyword('${escJs(idea.keyword)}', '${escJs(idea.country || 'us')}')">
           ⌗ ASO
