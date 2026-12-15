@@ -66,6 +66,74 @@ function deriveNichePhrase(app) {
   return words || app?.title || '';
 }
 
+/* ── Shared Clipboard Copy Helper (with fallback) ───── */
+window._copyBuffer = {};
+window.copyTextWithFeedback = async function(text, btnEl) {
+  const val = String(text == null ? '' : text);
+  if (!val) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(val);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok = true;
+    } catch {}
+  }
+  if (btnEl && ok) {
+    const orig = btnEl.dataset.origLabel || btnEl.textContent;
+    btnEl.dataset.origLabel = orig;
+    btnEl.textContent = '✓ Copied!';
+    btnEl.classList.add('copied-ok');
+    clearTimeout(btnEl._copyTimer);
+    btnEl._copyTimer = setTimeout(() => {
+      btnEl.textContent = orig;
+      btnEl.classList.remove('copied-ok');
+    }, 1600);
+  }
+};
+window.copyFromBuffer = function(key, btnEl) {
+  const val = window._copyBuffer[key];
+  if (val != null) window.copyTextWithFeedback(val, btnEl);
+};
+window.copyElementValue = function(elId, btnEl) {
+  const el = document.getElementById(elId);
+  if (el && el.value.trim()) window.copyTextWithFeedback(el.value, btnEl);
+};
+window.copyListingAll = function(btnEl) {
+  const t = document.getElementById('listTitle')?.value.trim() || '';
+  const s = document.getElementById('listShort')?.value.trim() || '';
+  const f = document.getElementById('listFull')?.value.trim() || '';
+  const parts = [];
+  if (t) parts.push(`Title:\n${t}`);
+  if (s) parts.push(`Short Description:\n${s}`);
+  if (f) parts.push(`Full Description:\n${f}`);
+  if (parts.length) window.copyTextWithFeedback(parts.join('\n\n'), btnEl);
+};
+window.sendAppToListingOptimizer = function(keyPrefix) {
+  const title = window._copyBuffer[`${keyPrefix}:title`] || '';
+  const summary = window._copyBuffer[`${keyPrefix}:summary`] || '';
+  const desc = window._copyBuffer[`${keyPrefix}:desc`] || '';
+  closeModal();
+  switchTab('studio');
+  switchStudioTool('listing');
+  if (document.getElementById('listTitle')) document.getElementById('listTitle').value = title;
+  if (document.getElementById('listShort')) document.getElementById('listShort').value = summary;
+  if (document.getElementById('listFull')) document.getElementById('listFull').value = desc;
+  if (typeof updateListingCounters === 'function') updateListingCounters();
+};
+
 /* ── Badges ─────────────────────────────────────────── */
 function makeBadges(app) {
   const b = [];
@@ -146,9 +214,26 @@ function detailView(app) {
        </div>`
     : '';
 
+  const copyKey = `app_${(app.appId || 'detail').replace(/[^a-zA-Z0-9_]/g, '_')}`;
+  const fullDescText = app.description || app.summary || '';
+  const titleAndDescText = [
+    app.title ? `Title:\n${app.title}` : '',
+    app.summary ? `Short Description:\n${app.summary}` : '',
+    app.description ? `Description:\n${app.description}` : '',
+  ].filter(Boolean).join('\n\n');
+
+  window._copyBuffer[`${copyKey}:title`] = app.title || '';
+  window._copyBuffer[`${copyKey}:summary`] = app.summary || '';
+  window._copyBuffer[`${copyKey}:desc`] = fullDescText;
+  window._copyBuffer[`${copyKey}:all`] = titleAndDescText;
+
   const watched = typeof window.isAppWatched === 'function' && window.isAppWatched(app.appId);
   const fullDescHtml = app.description
-    ? `<div class="detail-section-title">Full Store Description (${app.description.length.toLocaleString()} chars)</div><div class="detail-full-desc">${escHtml(app.description)}</div>`
+    ? `<div class="detail-section-header">
+         <div class="detail-section-title" style="margin:0">Full Store Description (${app.description.length.toLocaleString()} chars)</div>
+         <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('${copyKey}:desc', this)">📋 Copy Description</button>
+       </div>
+       <div class="detail-full-desc">${escHtml(app.description)}</div>`
     : '';
   let privacyHtml = '';
   if (app.dataSafety || (Array.isArray(app.permissions) && app.permissions.length)) {
@@ -169,8 +254,11 @@ function detailView(app) {
   return `
 <div class="detail-card">
   <div class="detail-hero">${icon}
-    <div>
-      <div class="detail-title">${escHtml(app.title||'Unknown')}</div>
+    <div style="flex:1;min-width:0">
+      <div class="detail-title-row">
+        <div class="detail-title">${escHtml(app.title||'Unknown')}</div>
+        <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('${copyKey}:title', this)" title="Copy application title">📋 Copy Title</button>
+      </div>
       <div class="detail-dev">${escHtml(app.developer||'—')} · <span style="color:var(--text3);font-size:11px;font-family:var(--mono)">${escHtml(app.appId||'')}</span></div>
       <div class="detail-badges">${makeBadges(app)}</div>
     </div>
@@ -182,7 +270,7 @@ function detailView(app) {
     <div class="dstat"><div class="dstat-label">Est. Velocity</div><div class="dstat-value">${app.estDailyVel ? fmtNum(app.estDailyVel) + '/d' : (app.priceText||(app.free?'Free':'—'))}</div></div>
   </div>
   <div class="detail-body">
-    ${app.summary?`<div class="detail-section-title">Summary</div><div class="detail-summary">${escHtml(app.summary)}</div>`:''}
+    ${app.summary?`<div class="detail-section-header"><div class="detail-section-title" style="margin:0">Summary</div><button type="button" class="copy-inline-btn" onclick="copyFromBuffer('${copyKey}:summary', this)">📋 Copy Summary</button></div><div class="detail-summary">${escHtml(app.summary)}</div>`:''}
     ${screenshots}
     ${fullDescHtml}
     ${privacyHtml}
@@ -200,6 +288,8 @@ function detailView(app) {
     </div>
     ${kwHtml}
     <div class="detail-actions" style="flex-wrap:wrap">
+      <button type="button" class="btn-outline" onclick="copyFromBuffer('${copyKey}:all', this)">📋 Copy Title + Desc</button>
+      <button type="button" class="btn-outline" onclick="sendAppToListingOptimizer('${copyKey}')">✍️ Open in Optimizer</button>
       <button class="btn-outline" onclick="this.textContent=toggleWatchApp('${escJs(app.appId)}','${escJs(app.title||'')}','${escJs(app.developer||'')}','${escJs(app.installs||fmtInstalls(app.minInstalls))}','${escJs(fmtRating(app.score))}','${escJs(app.icon||'')}')?'★ Watched':'☆ Watch'">${watched ? '★ Watched' : '☆ Watch'}</button>
       <button class="btn-outline" onclick="trackAppInStudio('${escJs(app.appId)}', '${escJs(deriveNichePhrase(app))}')">📈 Track Ranks</button>
       <button class="btn-outline" onclick="quickAnalyzeKeyword('${escJs(app.title||'')}')">Analyze Title ⌗</button>
@@ -2188,6 +2278,11 @@ function renderBlueprintModal(data) {
   const mvpFeatures = bp.mvpFeatures || [];
   const kit = bp.asoKit || {};
 
+  window._copyBuffer['bp:title'] = kit.recommendedTitle || '';
+  window._copyBuffer['bp:short'] = kit.recommendedShortDesc || '';
+  window._copyBuffer['bp:keywords'] = (kit.secondaryKeywords || []).join(', ');
+  window._copyBuffer['bp:both'] = `Title:\n${kit.recommendedTitle || ''}\n\nShort Description:\n${kit.recommendedShortDesc || ''}`;
+
   const painHtml = painPoints.length
     ? painPoints.map(p => `
         <div class="pain-card">
@@ -2292,18 +2387,30 @@ function renderBlueprintModal(data) {
 
       <!-- ASO LAUNCH KIT -->
       <div class="bp-section">
-        <div class="bp-section-title"><span>🚀 Play Store ASO Launch Kit</span></div>
+        <div class="bp-section-title">
+          <span>🚀 Play Store ASO Launch Kit</span>
+          <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:both', this)">📋 Copy Title + Short Desc</button>
+        </div>
         <div class="aso-kit-box">
           <div class="aso-kit-field">
-            <div class="aso-kit-lbl"><span>Suggested Play Store Title</span><span>${kit.titleChars || 0} / 30 chars</span></div>
+            <div class="aso-kit-lbl">
+              <span>Suggested Play Store Title</span>
+              <span style="display:flex;align-items:center;gap:8px">${kit.titleChars || 0} / 30 chars <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:title', this)">📋 Copy</button></span>
+            </div>
             <div class="aso-kit-val">${escHtml(kit.recommendedTitle || '')}</div>
           </div>
           <div class="aso-kit-field">
-            <div class="aso-kit-lbl"><span>Suggested Short Description</span><span>${kit.shortDescChars || 0} / 80 chars</span></div>
+            <div class="aso-kit-lbl">
+              <span>Suggested Short Description</span>
+              <span style="display:flex;align-items:center;gap:8px">${kit.shortDescChars || 0} / 80 chars <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:short', this)">📋 Copy</button></span>
+            </div>
             <div class="aso-kit-val">${escHtml(kit.recommendedShortDesc || '')}</div>
           </div>
           <div class="aso-kit-field">
-            <div class="aso-kit-lbl"><span>Target Long-Tail Keywords (Click to Run Deep ASO)</span></div>
+            <div class="aso-kit-lbl">
+              <span>Target Long-Tail Keywords (Click to Run Deep ASO)</span>
+              <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:keywords', this)">📋 Copy Keywords</button>
+            </div>
             <div class="extracted-chips">
               ${(kit.secondaryKeywords || []).map(kw => `
                 <span class="kw-chip" onclick="closeModal();quickAnalyzeKeyword('${escJs(kw)}', '${escJs(data.country || 'us')}')">

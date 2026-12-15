@@ -621,16 +621,25 @@
         </div>
         <div class="listing-editor-grid">
           <div class="filter-group">
-            <label>App Title <span id="listTitleCounter" class="char-counter">0 / 30</span></label>
+            <label class="label-with-tools">
+              <span>App Title</span>
+              <span class="label-tools-right"><span id="listTitleCounter" class="char-counter">0 / 30</span><button type="button" class="copy-inline-btn" onclick="copyElementValue('listTitle', this)">📋 Copy</button></span>
+            </label>
             <input type="text" class="search-input" id="listTitle" placeholder="e.g. Ebook Converter: EPUB to PDF" style="padding:8px 11px;font-size:13px" />
           </div>
           <div class="filter-group">
-            <label>Short Description <span id="listShortCounter" class="char-counter">0 / 80</span></label>
+            <label class="label-with-tools">
+              <span>Short Description</span>
+              <span class="label-tools-right"><span id="listShortCounter" class="char-counter">0 / 80</span><button type="button" class="copy-inline-btn" onclick="copyElementValue('listShort', this)">📋 Copy</button></span>
+            </label>
             <input type="text" class="search-input" id="listShort" placeholder="e.g. Fast offline EPUB, MOBI, AZW3 & PDF ebook converter. Batch convert with zero ads." style="padding:8px 11px;font-size:13px" />
           </div>
         </div>
         <div class="filter-group">
-          <label>Full Description <span id="listFullCounter" class="char-counter">0 / 4000</span></label>
+          <label class="label-with-tools">
+            <span>Full Description</span>
+            <span class="label-tools-right"><span id="listFullCounter" class="char-counter">0 / 4000</span><button type="button" class="copy-inline-btn" onclick="copyElementValue('listFull', this)">📋 Copy Description</button></span>
+          </label>
           <textarea class="search-input listing-textarea" id="listFull" rows="4" placeholder="Paste your full Play Store description here (include bullet points and natural keywords)..."></textarea>
         </div>
         <div class="filter-grid" style="grid-template-columns:2fr 1.2fr 140px auto">
@@ -654,6 +663,7 @@
           </div>
           <div class="filter-group" style="display:flex;align-items:flex-end;gap:6px">
             <button type="button" class="btn-primary" id="listAuditBtn">Audit Listing</button>
+            <button type="button" class="btn-outline" style="flex:0 0 auto;padding:8px 10px" onclick="copyListingAll(this)">📋 Copy All</button>
             <button type="button" class="btn-outline" style="flex:0 0 auto;padding:8px 10px" id="listDemoBtn">Demo</button>
           </div>
         </div>
