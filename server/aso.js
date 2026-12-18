@@ -621,20 +621,20 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
 }
 
 /**
- * Compares 2–6 keywords side-by-side in one storefront for fast ASO keyword selection
+ * Compares 2–50 keywords side-by-side in one storefront for fast bulk ASO keyword selection
  */
 export async function compareKeywordsBatch(keywords, { country = 'us', lang = 'en' } = {}) {
   const cleanList = [...new Set(
-    (Array.isArray(keywords) ? keywords : String(keywords || '').split(/[\n,]+/))
+    (Array.isArray(keywords) ? keywords : String(keywords || '').split(/[\n,;]+/))
       .map(k => String(k || '').trim())
       .filter(k => k.length >= 2)
-  )].slice(0, 6);
+  )].slice(0, 50);
 
   if (!cleanList.length) {
     throw new Error('Provide at least one keyword to compare');
   }
 
-  const results = await mapLimit(cleanList, 3, async (kw) => {
+  const results = await mapLimit(cleanList, 4, async (kw) => {
     const data = await analyzeKeyword(kw, { country, lang });
     return {
       keyword: data.keyword,

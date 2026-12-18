@@ -1289,6 +1289,7 @@ window.quickCompareKeywords = function(csv) {
   setAsoMode('compare');
   const inp = document.getElementById('keywordCompareInput');
   if (inp) inp.value = csv;
+  updateKeywordCompareCounter();
   runKeywordCompare();
 };
 
@@ -1332,45 +1333,210 @@ window.exportAsoCsv = function() {
   );
 };
 
-async function runKeywordCompare() {
+/* ── Bulk 50-Keyword Side-by-Side Comparison (Live Chunked Streaming) ─ */
+const kwCompareState = {
+  items: [],
+  country: 'us',
+  countryInfo: null,
+  scanning: false,
+  token: 0,
+  sortBy: 'opportunity',
+  filterTier: 'all',
+  searchText: '',
+};
+
+function parseCompareKeywords(raw) {
+  return [...new Set(
+    String(raw || '')
+      .split(/[\n,;]+/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 2)
+  )];
+}
+
+function updateKeywordCompareCounter() {
+  const inp = document.getElementById('keywordCompareInput');
+  const cnt = document.getElementById('keywordCompareCounter');
+  if (!inp || !cnt) return;
+  const list = parseCompareKeywords(inp.value);
+  cnt.textContent = `${list.length} / 50 keywords${list.length > 50 ? ' (first 50 will run)' : ''}`;
+  cnt.classList.toggle('over', list.length > 50);
+}
+
+function setCompareProgress(pct, text, scanning = false) {
+  const wrap = document.getElementById('keywordCompareStatusWrap');
+  const bar = document.getElementById('keywordCompareProgressBar');
+  const txt = document.getElementById('keywordCompareStatusText');
   const btn = document.getElementById('keywordCompareBtn');
+  const stopBtn = document.getElementById('keywordCompareStopBtn');
+  if (wrap) wrap.style.display = 'flex';
+  if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+  if (txt) txt.textContent = text;
+  if (btn) btn.disabled = scanning;
+  if (stopBtn) stopBtn.style.display = scanning ? 'inline-block' : 'none';
+}
+
+function stopKeywordCompare() {
+  kwCompareState.token++;
+  kwCompareState.scanning = false;
+  setCompareProgress(100, `Stopped. Showing ${kwCompareState.items.length} compared keywords.`, false);
+  renderKeywordCompareReport(document.getElementById('keywordResults'));
+}
+
+window.setKwCompareSort = function(val) {
+  kwCompareState.sortBy = val;
+  renderKeywordCompareReport(document.getElementById('keywordResults'));
+};
+
+window.setKwCompareFilter = function(val) {
+  kwCompareState.filterTier = val;
+  renderKeywordCompareReport(document.getElementById('keywordResults'));
+};
+
+window.onKwCompareSearch = function(val) {
+  kwCompareState.searchText = val;
+  renderKeywordCompareReport(document.getElementById('keywordResults'));
+};
+
+function getFilteredComparedItems() {
+  let list = [...kwCompareState.items];
+  const q = kwCompareState.searchText.trim().toLowerCase();
+  if (q) {
+    list = list.filter(i => i.keyword.toLowerCase().includes(q) || (i.topApp?.title || '').toLowerCase().includes(q));
+  }
+  if (kwCompareState.filterTier === 'winners') {
+    list = list.filter(i => i.opportunityScore >= 60 || ['Sweet Spot', 'High Potential', 'Low-Hanging Fruit'].includes(i.opportunityLabel));
+  } else if (kwCompareState.filterTier === 'indie') {
+    list = list.filter(i => i.crackabilityScore >= 60 || i.under100kCount >= 2);
+  } else if (kwCompareState.filterTier === 'avoid') {
+    list = list.filter(i => i.opportunityLabel === 'Red Ocean Wall' || i.opportunityLabel === 'Low Opportunity' || i.crackabilityScore <= 20);
+  }
+
+  const s = kwCompareState.sortBy;
+  list.sort((a, b) => {
+    if (s === 'volume') return b.volumeScore - a.volumeScore;
+    if (s === 'difficulty_asc') return a.difficultyScore - b.difficultyScore;
+    if (s === 'crackability') return b.crackabilityScore - a.crackabilityScore;
+    if (s === 'indie') return b.under100kCount - a.under100kCount || b.opportunityScore - a.opportunityScore;
+    if (s === 'rating_asc') return (a.avgRating || 9) - (b.avgRating || 9);
+    return b.opportunityScore - a.opportunityScore;
+  });
+  return list;
+}
+
+window.exportKwCompareCsv = function() {
+  const items = getFilteredComparedItems();
+  if (!items.length) return;
+  downloadCsv(
+    `keyword-compare-${kwCompareState.country}-${items.length}kws.csv`,
+    ['Rank', 'Keyword', 'Opportunity Score', 'Opportunity Label', 'Volume Score', 'Est. Monthly Searches', 'Difficulty', 'Crackability', '≤100K Top10', 'Avg Rating', 'Stale 6m+', 'Exact Title Matches', '#1 App', '#1 Installs'],
+    items.map((item, idx) => [
+      idx + 1, item.keyword, item.opportunityScore, item.opportunityLabel,
+      item.volumeScore, item.searchesPerMonth, item.difficultyScore,
+      item.crackabilityScore, `${item.under100kCount}/${item.totalRanked}`,
+      item.avgRating, item.stale180Count, item.exactMatches,
+      item.topApp?.title || '', item.topApp?.installsText || '',
+    ])
+  );
+};
+
+window.copyKwCompareWinners = function(btnEl) {
+  const items = getFilteredComparedItems();
+  const winners = items.filter(i => i.opportunityScore >= 58 || i.crackabilityScore >= 60);
+  const pick = winners.length ? winners : items.slice(0, 10);
+  if (!pick.length) return;
+  window.copyTextWithFeedback(pick.map(i => i.keyword).join(', '), btnEl);
+};
+
+async function runKeywordCompare() {
   const out = document.getElementById('keywordResults');
   const raw = (document.getElementById('keywordCompareInput')?.value || '').trim();
   const country = document.getElementById('keywordCountry')?.value || 'us';
   const lang = document.getElementById('globalLang')?.value || 'en';
 
-  if (!raw) {
-    renderError(out, 'Enter 2–6 comma-separated keywords to compare side-by-side.');
+  const allKeywords = parseCompareKeywords(raw).slice(0, 50);
+  if (!allKeywords.length) {
+    renderError(out, 'Paste 2 to 50 keywords (comma-separated or one per line) to compare side-by-side.');
     return;
   }
 
-  if (btn) btn.disabled = true;
-  out.innerHTML = `<div class="loading-state"><div class="spinner"></div><span>Comparing keywords side-by-side in ${country.toUpperCase()}...</span></div>`;
+  const token = ++kwCompareState.token;
+  kwCompareState.scanning = true;
+  kwCompareState.items = [];
+  kwCompareState.country = country;
+  kwCompareState.countryInfo = null;
+  kwCompareState.filterTier = 'all';
+  kwCompareState.searchText = '';
+  kwCompareState.sortBy = 'opportunity';
+
+  const total = allKeywords.length;
+  const chunkSize = 5;
+  let completed = 0;
+
+  setCompareProgress(4, `Comparing ${total} keywords in ${country.toUpperCase()} (live chunks of ${chunkSize})...`, true);
+  renderLoading(out, `Comparing ${total} keywords side-by-side in ${country.toUpperCase()}...`);
 
   try {
-    const data = await fetchJson(`${API}/api/keyword-compare?q=${encodeURIComponent(raw)}&country=${country}&lang=${lang}`);
-    renderKeywordCompareReport(out, data);
+    for (let i = 0; i < total; i += chunkSize) {
+      if (kwCompareState.token !== token) return;
+      const chunk = allKeywords.slice(i, i + chunkSize);
+      const data = await fetchJson(`${API}/api/keyword-compare`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords: chunk, country, lang }),
+      });
+      if (kwCompareState.token !== token) return;
+
+      if (data.countryInfo) kwCompareState.countryInfo = data.countryInfo;
+      for (const item of (data.items || [])) {
+        if (!kwCompareState.items.some(x => x.keyword.toLowerCase() === item.keyword.toLowerCase())) {
+          kwCompareState.items.push(item);
+        }
+      }
+      completed = Math.min(total, i + chunk.length);
+      const pct = Math.round((completed / total) * 100);
+      setCompareProgress(pct, `Compared ${completed} / ${total} keywords in ${country.toUpperCase()}...`, completed < total);
+      renderKeywordCompareReport(out);
+    }
+
+    kwCompareState.scanning = false;
+    const sweetSpots = kwCompareState.items.filter(i => i.opportunityScore >= 60).length;
+    setCompareProgress(100, `Done! Compared ${kwCompareState.items.length} keywords — found ${sweetSpots} strong opportunities.`, false);
+    renderKeywordCompareReport(out);
   } catch (err) {
-    renderError(out, err.message || 'Keyword comparison failed');
+    kwCompareState.scanning = false;
+    setCompareProgress(0, 'Comparison failed.', false);
+    if (kwCompareState.items.length) {
+      renderKeywordCompareReport(out);
+    } else {
+      renderError(out, err.message || 'Keyword comparison failed');
+    }
   }
-  if (btn) btn.disabled = false;
 }
 
-function renderKeywordCompareReport(el, data) {
-  const items = data.items || [];
-  const flag = data.countryInfo?.flag || '🌐';
-  const cName = data.countryInfo?.name || (data.country || 'us').toUpperCase();
+function renderKeywordCompareReport(el) {
+  if (!el) return;
+  const all = kwCompareState.items || [];
+  const country = kwCompareState.country || 'us';
+  const flag = kwCompareState.countryInfo?.flag || '🌐';
+  const cName = kwCompareState.countryInfo?.name || country.toUpperCase();
 
-  if (!items.length) {
+  if (!all.length) {
     renderError(el, 'No keywords returned from comparison.');
     return;
   }
 
-  const rows = items.map((item, idx) => `
+  const items = getFilteredComparedItems();
+  const winnersCnt = all.filter(i => i.opportunityScore >= 60 || ['Sweet Spot', 'High Potential', 'Low-Hanging Fruit'].includes(i.opportunityLabel)).length;
+  const indieCnt = all.filter(i => i.crackabilityScore >= 60 || i.under100kCount >= 2).length;
+  const avoidCnt = all.filter(i => i.opportunityLabel === 'Red Ocean Wall' || i.opportunityLabel === 'Low Opportunity' || i.crackabilityScore <= 20).length;
+  const topBest = [...all].sort((a, b) => b.opportunityScore - a.opportunityScore)[0];
+
+  const rows = items.length ? items.map((item, idx) => `
     <tr>
       <td class="comp-rank">#${idx + 1}</td>
       <td>
-        <div style="font-weight:600;color:var(--text);cursor:pointer" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">${escHtml(item.keyword)}</div>
+        <div style="font-weight:600;color:var(--text);cursor:pointer" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(country)}')">${escHtml(item.keyword)}</div>
         <div style="font-size:11px;color:var(--text3)">#1: ${escHtml(item.topApp?.title || '—')} (${escHtml(item.topApp?.installsText || '—')})</div>
       </td>
       <td><span class="badge ${item.badgeClass}">${escHtml(item.opportunityLabel)} (${item.opportunityScore})</span></td>
@@ -1381,36 +1547,69 @@ function renderKeywordCompareReport(el, data) {
       <td style="font-family:var(--mono);color:var(--yellow)">${item.avgRating}★</td>
       <td>
         <div style="display:flex;gap:6px">
-          <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(data.country)}')">⌗ Deep</button>
-          <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(item.keyword)}', '${escJs(data.country)}')">🛠 Plan</button>
+          <button type="button" class="card-mini-btn" onclick="quickAnalyzeKeyword('${escJs(item.keyword)}', '${escJs(country)}')">⌗ Deep</button>
+          <button type="button" class="card-mini-btn" onclick="openIdeaBlueprint('${escJs(item.keyword)}', '${escJs(country)}')">🛠 Plan</button>
         </div>
       </td>
     </tr>
-  `).join('');
+  `).join('') : `<tr><td colspan="9" style="text-align:center;color:var(--text3);padding:1.5rem">No keywords match the active filter.</td></tr>`;
 
   el.innerHTML = `
-    <div class="compare-table-panel">
-      <div class="aso-panel-header">
-        <div class="aso-panel-title">⚖️ Side-by-Side Keyword Comparison · ${flag} ${escHtml(cName)}</div>
-        <span class="aso-panel-sub">Sorted by Opportunity Score · ${items.length} keywords</span>
+    <div class="keyword-report">
+      <div class="idea-summary-strip" style="margin-bottom:0">
+        <div class="idea-sum-box"><div class="idea-sum-lbl">Keywords Compared</div><div class="idea-sum-val">${all.length}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">🟢 Top Opportunities</div><div class="idea-sum-val green">${winnersCnt}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">⚡ Indie Crackable</div><div class="idea-sum-val blue">${indieCnt}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">🔴 Red Ocean / Hard</div><div class="idea-sum-val red">${avoidCnt}</div></div>
+        <div class="idea-sum-box"><div class="idea-sum-lbl">#1 Best Keyword</div><div class="idea-sum-val green" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escHtml(topBest?.keyword || '')}">${topBest ? `${escHtml(topBest.keyword)} (${topBest.opportunityScore})` : '—'}</div></div>
       </div>
-      <div class="competitor-table-wrap">
-        <table class="competitor-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Keyword</th>
-              <th>Opportunity</th>
-              <th>Volume</th>
-              <th>Difficulty</th>
-              <th>Crackable</th>
-              <th>≤100K Top10</th>
-              <th>Avg Rating</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
+
+      <div class="results-toolbar" style="margin-bottom:0">
+        <div class="results-toolbar-left">
+          <input type="text" class="toolbar-filter-input" placeholder="Search in table..."
+            value="${escHtml(kwCompareState.searchText)}" oninput="onKwCompareSearch(this.value)" />
+          <button type="button" class="chip ${kwCompareState.filterTier === 'all' ? 'active-filter' : ''}" onclick="setKwCompareFilter('all')">All (${all.length})</button>
+          <button type="button" class="chip ${kwCompareState.filterTier === 'winners' ? 'active-filter' : ''}" onclick="setKwCompareFilter('winners')">🟢 Opportunities (${winnersCnt})</button>
+          <button type="button" class="chip ${kwCompareState.filterTier === 'indie' ? 'active-filter' : ''}" onclick="setKwCompareFilter('indie')">⚡ Indie Friendly (${indieCnt})</button>
+          <button type="button" class="chip ${kwCompareState.filterTier === 'avoid' ? 'active-filter' : ''}" onclick="setKwCompareFilter('avoid')">🔴 Avoid (${avoidCnt})</button>
+        </div>
+        <div class="results-toolbar-right">
+          <select class="toolbar-select" onchange="setKwCompareSort(this.value)">
+            <option value="opportunity" ${kwCompareState.sortBy === 'opportunity' ? 'selected' : ''}>Sort: Opportunity Score</option>
+            <option value="volume" ${kwCompareState.sortBy === 'volume' ? 'selected' : ''}>Sort: Highest Volume</option>
+            <option value="crackability" ${kwCompareState.sortBy === 'crackability' ? 'selected' : ''}>Sort: Highest Crackability</option>
+            <option value="difficulty_asc" ${kwCompareState.sortBy === 'difficulty_asc' ? 'selected' : ''}>Sort: Easiest Difficulty</option>
+            <option value="indie" ${kwCompareState.sortBy === 'indie' ? 'selected' : ''}>Sort: Most ≤100K Apps</option>
+            <option value="rating_asc" ${kwCompareState.sortBy === 'rating_asc' ? 'selected' : ''}>Sort: Lowest Competitor ★</option>
+          </select>
+          <button type="button" class="copy-inline-btn" onclick="copyKwCompareWinners(this)">📋 Copy Winners</button>
+          <button type="button" class="chip" onclick="exportKwCompareCsv()">⬇ CSV</button>
+        </div>
+      </div>
+
+      <div class="compare-table-panel">
+        <div class="aso-panel-header">
+          <div class="aso-panel-title">⚖️ Side-by-Side Keyword Comparison · ${flag} ${escHtml(cName)}</div>
+          <span class="aso-panel-sub">Showing ${items.length} of ${all.length} keywords</span>
+        </div>
+        <div class="competitor-table-wrap">
+          <table class="competitor-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Keyword</th>
+                <th>Opportunity</th>
+                <th>Volume</th>
+                <th>Difficulty</th>
+                <th>Crackable</th>
+                <th>≤100K Top10</th>
+                <th>Avg Rating</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
@@ -2491,7 +2690,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='ideaSeedInput') validateSingleIdea();
   if(e.key==='Enter'&&e.target.id==='searchQuery') runSearch();
   if(e.key==='Enter'&&e.target.id==='keywordInput') runKeywordAnalysis();
-  if(e.key==='Enter'&&e.target.id==='keywordCompareInput') runKeywordCompare();
+  if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target.id==='keywordCompareInput') runKeywordCompare();
   if(e.key==='Enter'&&e.target.id==='trendingCustomKeywords') runTrendingDiscovery();
   if(e.key==='Enter'&&e.target.id==='lookupId') runLookup();
   if(e.key==='Enter'&&e.target.id==='devId') runDev();
@@ -2541,6 +2740,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   const kwBtn = document.getElementById('keywordAnalyzeBtn');
   if (kwBtn) kwBtn.addEventListener('click', () => runKeywordAnalysis());
   document.getElementById('keywordCompareBtn')?.addEventListener('click', runKeywordCompare);
+  document.getElementById('keywordCompareStopBtn')?.addEventListener('click', stopKeywordCompare);
+  document.getElementById('keywordCompareInput')?.addEventListener('input', updateKeywordCompareCounter);
 
   const kwInput = document.getElementById('keywordInput');
   if (kwInput) {

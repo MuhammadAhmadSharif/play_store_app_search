@@ -363,7 +363,7 @@
       <div class="mode-switch-row">
         <div class="segmented-control">
           <button type="button" class="seg-btn active" data-aso-mode="single" onclick="setAsoMode('single')">⌗ Single Keyword Deep Dive</button>
-          <button type="button" class="seg-btn" data-aso-mode="compare" onclick="setAsoMode('compare')">⚖️ Compare 2–6 Keywords Side-by-Side</button>
+          <button type="button" class="seg-btn" data-aso-mode="compare" onclick="setAsoMode('compare')">⚖️ Compare up to 50 Keywords Side-by-Side</button>
         </div>
         <div class="country-select-wrap" style="min-width:170px">
           <select id="keywordCountry" class="search-select">
@@ -401,18 +401,29 @@
         </div>
       </div>
 
-      <!-- Batch Compare Input Row -->
+      <!-- Batch Compare Input Row (Up to 50 keywords · Live Chunked Streaming) -->
       <div id="asoCompareControls" style="display:none">
-        <div class="search-row">
-          <input class="search-input" id="keywordCompareInput" type="text" autocomplete="off"
-            placeholder="Enter 2–6 comma-separated keywords (e.g. ebook converter, epub to pdf, pdf converter, djvu reader)..." />
-          <button class="btn-primary" id="keywordCompareBtn">Compare Keywords</button>
+        <div class="filter-group" style="margin-bottom:8px">
+          <label class="label-with-tools">
+            <span>Paste up to 50 keywords (one per line or comma-separated)</span>
+            <span class="char-counter" id="keywordCompareCounter">0 / 50 keywords</span>
+          </label>
+          <textarea class="search-input listing-textarea" id="keywordCompareInput" rows="3"
+            placeholder="Paste 2 to 50 keywords (comma-separated or one per line), e.g.:&#10;ebook converter, epub to pdf, mobi to pdf, djvu reader, heic to jpg, decibel meter..."></textarea>
+        </div>
+        <div class="idea-btn-row">
+          <button type="button" class="btn-primary" id="keywordCompareBtn">⚖️ Compare Keywords</button>
+          <button type="button" class="btn-outline idea-stop-btn" id="keywordCompareStopBtn" style="display:none">⏹ Stop</button>
+          <div class="idea-status-left" id="keywordCompareStatusWrap" style="display:none;margin-left:6px">
+            <div class="progress-track"><div class="progress-bar" id="keywordCompareProgressBar"></div></div>
+            <span id="keywordCompareStatusText">Comparing...</span>
+          </div>
         </div>
         <div class="quick-ids" style="margin-top:8px">
           <span class="preset-label">Compare presets:</span>
-          <button class="chip chip-action" onclick="quickCompareKeywords('ebook converter, epub to pdf, djvu reader, pdf reader')">Converters Battle</button>
-          <button class="chip chip-action" onclick="quickCompareKeywords('speed camera detector, hud speedometer, obd2 scanner, dashcam')">Driving Tools</button>
-          <button class="chip chip-action" onclick="quickCompareKeywords('decibel meter, lux light meter, wifi analyzer, exif metadata editor')">Sensor Utilities</button>
+          <button class="chip chip-action" onclick="quickCompareKeywords('ebook converter, epub to pdf, mobi to pdf, azw3 converter, djvu reader, heic to jpg, webp to png, svg converter, pdf splitter, pdf compressor')">10 Converters Battle</button>
+          <button class="chip chip-action" onclick="quickCompareKeywords('speed camera detector, radar detector, hud speedometer, obd2 scanner, dashcam, parking timer, fuel mileage tracker, car maintenance log, toll road calculator, ev charging map')">10 Driving Tools</button>
+          <button class="chip chip-action" onclick="quickCompareKeywords('decibel sound meter, lux light meter, wifi analyzer, exif metadata editor, bluetooth battery, nfc writer, wake on lan, stud finder, emf detector, bubble level')">10 Sensor Utilities</button>
         </div>
       </div>
 
@@ -431,7 +442,7 @@
     <div class="results-area" id="keywordResults">
       <div class="empty-state">
         <div class="empty-icon">⌗</div>
-        <p>Analyze a single keyword deeply or compare 2–6 keywords side-by-side</p>
+        <p>Analyze a single keyword deeply or compare up to 50 keywords side-by-side</p>
         <p class="empty-sub">Computes Search Volume, ASO Difficulty, Indie Crackability, Live Long-Tails, Competitor Title Keywords &amp; Actionable Recommendations.</p>
       </div>
     </div>

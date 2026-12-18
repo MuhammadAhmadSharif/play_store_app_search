@@ -65,6 +65,12 @@ window.sendShuffleToRankTracker = function() {
   if (kwEl) kwEl.value = pick.join(', ');
 };
 
+window.sendShuffleToCompare50 = function() {
+  const pick = lastShuffleItems.slice(0, 50).map(i => i.keyword);
+  if (!pick.length) return;
+  quickCompareKeywords(pick.join('\n'));
+};
+
 async function runKeywordShuffler() {
   const roots = document.getElementById('shuffleRoots')?.value || '';
   const actions = document.getElementById('shuffleActions')?.value || '';
@@ -138,6 +144,7 @@ async function runKeywordShuffler() {
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               ${data.liveMatchesCount ? `<button type="button" class="copy-inline-btn" onclick="copyFromBuffer('shuffle:live', this)">📋 Copy Live Hits</button>` : ''}
               <button type="button" class="copy-inline-btn" onclick="copyFromBuffer('shuffle:all', this)">📋 Copy All</button>
+              <button type="button" class="card-mini-btn" onclick="sendShuffleToCompare50()">⚖️ Compare All (up to 50)</button>
               <button type="button" class="card-mini-btn" onclick="sendShuffleToRankTracker()">📈 Send to Rank Tracker</button>
             </div>
           </div>

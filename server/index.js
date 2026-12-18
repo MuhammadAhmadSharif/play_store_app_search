@@ -446,11 +446,26 @@ app.get('/api/keyword-compare', async (req, res) => {
   try {
     const { q = '', country = 'us', lang = 'en' } = req.query;
     const raw = String(q).trim();
-    if (!raw) return res.status(400).json({ error: 'Comma-separated keywords required (q param)' });
+    if (!raw) return res.status(400).json({ error: 'Keywords required (q param)' });
     const comparison = await compareKeywordsBatch(raw, { country, lang });
     res.json(comparison);
   } catch (err) {
     console.error('Keyword batch compare error:', err.message);
+    res.status(500).json({ error: err.message || 'Keyword comparison failed' });
+  }
+});
+
+app.post('/api/keyword-compare', async (req, res) => {
+  try {
+    const { keywords = [], country = 'us', lang = 'en' } = req.body || {};
+    const list = Array.isArray(keywords) ? keywords : String(keywords || '').trim();
+    if (!list || (Array.isArray(list) && !list.length)) {
+      return res.status(400).json({ error: 'Provide keywords array or comma/newline-separated string' });
+    }
+    const comparison = await compareKeywordsBatch(list, { country, lang });
+    res.json(comparison);
+  } catch (err) {
+    console.error('Keyword POST batch compare error:', err.message);
     res.status(500).json({ error: err.message || 'Keyword comparison failed' });
   }
 });
