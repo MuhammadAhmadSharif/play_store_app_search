@@ -317,6 +317,9 @@ function detailView(app) {
       <button type="button" class="btn-outline" onclick="sendAppToListingOptimizer('${copyKey}')">✍️ Open in Optimizer</button>
       <button class="btn-outline" onclick="this.textContent=toggleWatchApp('${escJs(app.appId)}','${escJs(app.title||'')}','${escJs(app.developer||'')}','${escJs(app.installs||fmtInstalls(app.minInstalls))}','${escJs(fmtRating(app.score))}','${escJs(app.icon||'')}')?'★ Watched':'☆ Watch'">${watched ? '★ Watched' : '☆ Watch'}</button>
       <button class="btn-outline" onclick="trackAppInStudio('${escJs(app.appId)}', '${escJs(deriveNichePhrase(app))}')">📈 Track Ranks</button>
+      <button class="btn-outline" onclick="quickReviewSentiment('${escJs(app.appId)}')">💬 Review Sentiment</button>
+      <button class="btn-outline" onclick="quickSimilarCluster('${escJs(app.appId)}')">🔗 Similar Cluster</button>
+      <button class="btn-outline" onclick="quickTimelineCapture('${escJs(app.appId)}')">⏱️ Snapshot</button>
       <button class="btn-outline" onclick="quickAnalyzeKeyword('${escJs(app.title||'')}')">Analyze Title ⌗</button>
       <button class="btn-outline" onclick="loadSimilar('${escJs(app.appId)}')">Similar apps</button>
       <button class="btn-outline" onclick="loadReviews('${escJs(app.appId)}')">Reviews</button>

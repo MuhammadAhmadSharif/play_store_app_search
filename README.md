@@ -100,6 +100,12 @@ play-explorer/
 | POST | `/api/aso/keyword-gap` | Competitor Keyword Gap Spy (find missing ranking keywords) |
 | GET | `/api/aso/privacy-compare` | Google Play Data Safety & Permissions comparator |
 | GET | `/api/aso/cross-platform?q=` | Google Play vs. Apple iOS App Store cross-platform validator |
+| POST | `/api/aso/shuffle` | Keyword Shuffler & Phrase Mixer + Live Play Autocomplete Validator + iOS 100-char field |
+| GET | `/api/aso/serp-sim?q=` | Live Mobile SERP Simulator (preview your draft app inserted in live Play Store results) |
+| GET | `/api/aso/review-sentiment/:appId` | Review Sentiment, Star Breakdown, Praise/Pain Clusters & Feature Request Miner |
+| GET | `/api/aso/metadata-snapshot/:appId` | Metadata Update Snapshot for ASO Change Timeline Tracking |
+| POST | `/api/aso/visibility-impact` | ASO Visibility Score (0–100) & Organic Keyword Impact / What-If Top-3 ROI |
+| GET | `/api/aso/similar-cluster/:appId` | Google Play Similar Apps Semantic Keyword & Indie Gem Harvester |
 | GET | `/api/search` | Search or browse apps (supports `allCategories=true` & shared cache) |
 | GET | `/api/app/:appId` | Full app detail (includes `released` date) |
 | GET | `/api/top` | Top charts |

@@ -41,6 +41,14 @@ import {
   comparePrivacyAndPermissions,
   comparePlayVsIos,
 } from './asoTools.js';
+import {
+  shuffleAndValidateKeywords,
+  simulateMobileSerp,
+  analyzeAppReviewSentiment,
+  fetchMetadataSnapshot,
+  computeAsoVisibilityAndImpact,
+  harvestSimilarCluster,
+} from './asoProTools.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -692,6 +700,77 @@ app.get('/api/aso/cross-platform', async (req, res) => {
   } catch (err) {
     console.error('Cross-platform compare error:', err.message);
     res.status(500).json({ error: err.message || 'Cross-platform comparison failed' });
+  }
+});
+
+// ─── Advanced Online ASO Suite (AppTweak / ASOdesk / AppFollow / MobileAction style) ──
+
+app.post('/api/aso/shuffle', async (req, res) => {
+  try {
+    const data = await shuffleAndValidateKeywords(req.body || {});
+    res.json(data);
+  } catch (err) {
+    console.error('Keyword shuffler error:', err.message);
+    res.status(500).json({ error: err.message || 'Keyword shuffler failed' });
+  }
+});
+
+app.get('/api/aso/serp-sim', async (req, res) => {
+  try {
+    const { q = '', country = 'us', lang = 'en' } = req.query;
+    const keyword = String(q).trim();
+    if (!keyword) return res.status(400).json({ error: 'Keyword is required (q param)' });
+    const data = await simulateMobileSerp(keyword, { country, lang });
+    res.json(data);
+  } catch (err) {
+    console.error('SERP simulator error:', err.message);
+    res.status(500).json({ error: err.message || 'Mobile SERP simulation failed' });
+  }
+});
+
+app.get('/api/aso/review-sentiment/:appId', async (req, res) => {
+  try {
+    const { appId } = req.params;
+    const { country = 'us', lang = 'en', num = '80' } = req.query;
+    const data = await analyzeAppReviewSentiment(appId, { country, lang, num });
+    res.json(data);
+  } catch (err) {
+    console.error('Review sentiment error:', err.message);
+    res.status(500).json({ error: err.message || 'Review sentiment analysis failed' });
+  }
+});
+
+app.get('/api/aso/metadata-snapshot/:appId', async (req, res) => {
+  try {
+    const { appId } = req.params;
+    const { country = 'us', lang = 'en' } = req.query;
+    const data = await fetchMetadataSnapshot(appId, { country, lang });
+    res.json(data);
+  } catch (err) {
+    console.error('Metadata snapshot error:', err.message);
+    res.status(500).json({ error: err.message || 'Metadata snapshot failed' });
+  }
+});
+
+app.post('/api/aso/visibility-impact', async (req, res) => {
+  try {
+    const data = await computeAsoVisibilityAndImpact(req.body || {});
+    res.json(data);
+  } catch (err) {
+    console.error('Visibility impact error:', err.message);
+    res.status(500).json({ error: err.message || 'Visibility impact calculation failed' });
+  }
+});
+
+app.get('/api/aso/similar-cluster/:appId', async (req, res) => {
+  try {
+    const { appId } = req.params;
+    const { country = 'us', lang = 'en' } = req.query;
+    const data = await harvestSimilarCluster(appId, { country, lang });
+    res.json(data);
+  } catch (err) {
+    console.error('Similar cluster error:', err.message);
+    res.status(500).json({ error: err.message || 'Similar apps cluster harvest failed' });
   }
 });
 
