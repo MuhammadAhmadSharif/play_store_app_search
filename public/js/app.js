@@ -2551,7 +2551,9 @@ function renderBlueprintModal(data) {
     </div>
   `).join('');
 
-  const compRows = (data.competitors || []).map(c => `
+  const compRows = (data.competitors || []).map(c => {
+    const isRecentRel = c.released && (Date.now() - new Date(c.released).getTime()) <= 730 * 86400 * 1000;
+    return `
     <tr onclick="openDetail('${escJs(c.appId)}')" title="Click to inspect app details">
       <td class="comp-rank">#${c.rank}</td>
       <td>
@@ -2566,9 +2568,11 @@ function renderBlueprintModal(data) {
       <td style="font-family:var(--mono);color:${(c.minInstalls || 0) <= 100000 ? 'var(--accent)' : 'var(--text)'};font-weight:600">${escHtml(c.installsText || fmtInstalls(c.minInstalls))}</td>
       <td style="font-family:var(--mono);color:${c.score > 0 && c.score < 4.2 ? 'var(--orange)' : 'var(--yellow)'};font-weight:600">${c.score ? c.score.toFixed(1) + '★' : '—'}</td>
       <td style="font-family:var(--mono);font-size:11px;color:var(--text2)">${c.estDailyVel != null ? '~' + c.estDailyVel + '/d' : '—'}</td>
-      <td style="font-family:var(--mono);font-size:11px;color:${(c.daysSinceUpdate || 0) >= 180 ? 'var(--accent)' : 'var(--text3)'}">${c.updated || '—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:${isRecentRel ? 'var(--accent)' : 'var(--text3)'};white-space:nowrap">${c.released || '—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:${(c.daysSinceUpdate || 0) >= 180 ? 'var(--accent)' : 'var(--text3)'};white-space:nowrap">${c.updated || '—'}</td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 
   body.innerHTML = `
     <div class="blueprint-wrap">
@@ -2674,7 +2678,7 @@ function renderBlueprintModal(data) {
         <div class="competitor-table-wrap">
           <table class="competitor-table">
             <thead>
-              <tr><th>#</th><th>App</th><th>Installs</th><th>Rating</th><th>Velocity</th><th>Updated</th></tr>
+              <tr><th>#</th><th>App</th><th>Installs</th><th>Rating</th><th>Velocity</th><th>Released</th><th>Updated</th></tr>
             </thead>
             <tbody>${compRows}</tbody>
           </table>
