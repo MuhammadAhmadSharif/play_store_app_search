@@ -1716,6 +1716,7 @@ function renderKeywordReport(el, data) {
         const isIndie = (app.installs || 0) <= 100000;
         const isStale = app.daysSinceUpdate != null && app.daysSinceUpdate >= 180;
         const isLowRating = app.scoreNum > 0 && app.scoreNum < 4.2;
+        const isRecentRel = app.released && (Date.now() - new Date(app.released).getTime()) <= 730 * 86400 * 1000;
 
         return `
           <tr onclick="openDetail('${escJs(app.appId)}')" title="Click to view full app details">
@@ -1735,13 +1736,14 @@ function renderKeywordReport(el, data) {
             </td>
             <td style="font-family:var(--mono);color:${isLowRating ? 'var(--orange)' : 'var(--yellow)'};font-weight:600">${app.score !== '—' ? app.score + ' ★' : '—'}</td>
             <td style="font-family:var(--mono);color:var(--text2);font-size:11px">${app.estDailyVel != null ? '~' + fmtNum(app.estDailyVel) + '/d' : '—'}</td>
-            <td style="font-family:var(--mono);color:${isStale ? 'var(--accent)' : 'var(--text3)'};font-size:11px">
+            <td style="font-family:var(--mono);color:${isRecentRel ? 'var(--accent)' : 'var(--text3)'};font-size:11px;white-space:nowrap">${app.released || '—'}</td>
+            <td style="font-family:var(--mono);color:${isStale ? 'var(--accent)' : 'var(--text3)'};font-size:11px;white-space:nowrap">
               ${app.updated || '—'}${isStale ? ' <span class="badge badge-yellow" style="font-size:9px">Stale</span>' : ''}
             </td>
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:2rem">No ranked apps found for this keyword in ${escHtml(cName)}</td></tr>`;
+    : `<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:2rem">No ranked apps found for this keyword in ${escHtml(cName)}</td></tr>`;
 
   el.innerHTML = `
     <div class="keyword-report">
@@ -1872,6 +1874,7 @@ function renderKeywordReport(el, data) {
                     <th>Installs</th>
                     <th>Rating</th>
                     <th>Velocity</th>
+                    <th>Released</th>
                     <th>Updated</th>
                   </tr>
                 </thead>
