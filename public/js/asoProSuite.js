@@ -231,9 +231,11 @@ async function runMobileSerpSim() {
           <div class="phone-notch"></div>
           <div class="phone-search-pill">
             <span>⌕ ${escHtml(data.keyword)}</span>
-            <span style="font-size:10px;font-family:var(--mono);color:var(--text3)">${data.countryInfo?.flag || '🌐'} ${country.toUpperCase()}</span>
+            <span style="font-size:10px;font-family:var(--mono);color:var(--text3)">${data.countryInfo?.flag || '🌐'} ${country.toUpperCase()} · ${data.apps?.length || 0} live apps</span>
           </div>
-          ${phoneCards}
+          <div class="phone-results-scroll">
+            ${phoneCards}
+          </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">

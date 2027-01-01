@@ -363,8 +363,8 @@ app.get('/api/developer/:devId', async (req, res) => {
     const lim = Math.min(Math.max(parseInt(num, 10) || 30, 5), 60);
     const rawList = await gplay.developer({ devId, lang, country, num: lim });
 
-    // Enrich top 25 apps via shared cache to get accurate installs, release dates, genres
-    const detailed = await mapLimit(rawList.slice(0, Math.min(lim, 25)), 8, async (item) => {
+    // Enrich top 40 apps via shared cache to get accurate installs, release dates, genres
+    const detailed = await mapLimit(rawList.slice(0, Math.min(lim, 40)), 8, async (item) => {
       const full = await getAppDetailCached(item.appId, { country, lang });
       return pickUseful(full || item);
     });
@@ -410,14 +410,14 @@ app.get('/api/developer/:devId', async (req, res) => {
 app.get('/api/reviews/:appId', async (req, res) => {
   try {
     const { appId } = req.params;
-    const { lang = 'en', country = 'us', sort = '2', num = '15' } = req.query;
+    const { lang = 'en', country = 'us', sort = '2', num = '20' } = req.query;
     const sortMap = { '1': gplay.sort.NEWEST, '2': gplay.sort.RATING, '3': gplay.sort.HELPFULNESS };
     const result = await gplay.reviews({
       appId,
       lang,
       country,
       sort: sortMap[sort] || gplay.sort.RATING,
-      num: Math.min(parseInt(num, 10) || 15, 50),
+      num: Math.min(parseInt(num, 10) || 20, 50),
     });
     const reviews = result && result.data ? result.data : (Array.isArray(result) ? result : []);
     res.json({ total: reviews.length, reviews });
@@ -659,7 +659,7 @@ app.post('/api/aso/listing-audit', async (req, res) => {
 
 app.get('/api/aso/visual-board', async (req, res) => {
   try {
-    const { q = '', country = 'us', lang = 'en', num = '8' } = req.query;
+    const { q = '', country = 'us', lang = 'en', num = '20' } = req.query;
     const keyword = String(q).trim();
     if (!keyword) return res.status(400).json({ error: 'Keyword is required (q param)' });
     const data = await fetchVisualComparator(keyword, { country, lang, num });
@@ -696,8 +696,8 @@ app.post('/api/aso/keyword-gap', async (req, res) => {
 
 app.get('/api/aso/privacy-compare', async (req, res) => {
   try {
-    const { q = '', appIds = '', country = 'us', lang = 'en' } = req.query;
-    const data = await comparePrivacyAndPermissions({ keyword: q, appIds, country, lang });
+    const { q = '', appIds = '', country = 'us', lang = 'en', num = '20' } = req.query;
+    const data = await comparePrivacyAndPermissions({ keyword: q, appIds, country, lang, num });
     res.json(data);
   } catch (err) {
     console.error('Privacy compare error:', err.message);

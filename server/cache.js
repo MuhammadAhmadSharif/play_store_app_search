@@ -251,11 +251,11 @@ export async function getPermissionsCached(appId, { lang = 'en' } = {}) {
 /**
  * Free, zero-API-key Apple iOS App Store search via official iTunes Search API.
  */
-export async function searchAppStoreCached(term, { country = 'us', limit = 10 } = {}) {
+export async function searchAppStoreCached(term, { country = 'us', limit = 20 } = {}) {
   const clean = String(term || '').trim();
   if (!clean) return [];
   const c = String(country || 'us').toLowerCase();
-  const lim = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 25);
+  const lim = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 30);
   const key = `ios:${clean.toLowerCase()}:${c}:${lim}`;
 
   const cached = iosSearchCache.get(key);

@@ -173,7 +173,7 @@ export async function shuffleAndValidateKeywords({
 
 /**
  * 2. LIVE MOBILE SERP SIMULATOR (AppFollow Keyword Live Ranking / Mobile Preview)
- * Returns real live Top 6 Play Store results so the UI can visually inject the user's draft app!
+ * Returns real live Top 20 Play Store results so the UI can visually inject the user's draft app!
  */
 export async function simulateMobileSerp(term, { country = 'us', lang = 'en' } = {}) {
   const clean = String(term || '').trim();
@@ -183,10 +183,10 @@ export async function simulateMobileSerp(term, { country = 'us', lang = 'en' } =
 
   const [suggestions, candidates] = await Promise.all([
     getSuggestCached(clean, { country: c, lang: l }),
-    getRankedSearchList(clean, { country: c, lang: l, num: 8 }),
+    getRankedSearchList(clean, { country: c, lang: l, num: 24 }),
   ]);
 
-  const details = await mapLimit(candidates.slice(0, 6), 6, item => getAppDetailCached(item.appId, { country: c, lang: l }));
+  const details = await mapLimit(candidates.slice(0, 20), 8, item => getAppDetailCached(item.appId, { country: c, lang: l }));
   const apps = details.filter(Boolean).map((raw, idx) => {
     const screenshots = Array.isArray(raw.screenshots)
       ? raw.screenshots.map(s => (typeof s === 'string' ? s : s?.url || null)).filter(Boolean).slice(0, 3)
@@ -491,7 +491,7 @@ export async function harvestSimilarCluster(appId, { country = 'us', lang = 'en'
     gplay.similar({ appId: cleanId, country: c, lang: l }).catch(() => []),
   ]);
 
-  const enriched = (await mapLimit((similarList || []).slice(0, 14), 6, item =>
+  const enriched = (await mapLimit((similarList || []).slice(0, 20), 8, item =>
     getAppDetailCached(item.appId, { country: c, lang: l })
   )).filter(Boolean);
 

@@ -483,13 +483,13 @@ async function runVisualBoard() {
   const out = document.getElementById('studioResults');
 
   if (!kw) {
-    renderError(out, 'Enter a niche keyword to load the Top 8 visual screenshot board.');
+    renderError(out, 'Enter a niche keyword to load the Top 20 visual screenshot board.');
     return;
   }
 
-  renderLoading(out, `Loading icons & screenshots for Top 8 "${kw}" competitors in ${country.toUpperCase()}...`);
+  renderLoading(out, `Loading icons & screenshots for Top 20 "${kw}" competitors in ${country.toUpperCase()}...`);
   try {
-    const data = await fetchJson(`${API}/api/aso/visual-board?q=${encodeURIComponent(kw)}&country=${country}&lang=${lang}&num=8`);
+    const data = await fetchJson(`${API}/api/aso/visual-board?q=${encodeURIComponent(kw)}&country=${country}&lang=${lang}&num=20`);
     const apps = data.apps || [];
     if (!apps.length) {
       renderError(out, 'No apps found for this keyword.');
@@ -768,11 +768,11 @@ async function runCrossPlatformCompare() {
             </div>
             <div class="idea-stats-row" style="grid-template-columns:repeat(3,1fr)">
               <div class="stat-box"><div class="stat-label">Win Score</div><div class="stat-value ${gpColor === 'green' ? 'green' : ''}">${gp.organicScore}/100</div></div>
-              <div class="stat-box"><div class="stat-label">≤100K Top8</div><div class="stat-value green">${gp.under100kCount}</div></div>
+              <div class="stat-box"><div class="stat-label">≤100K Top20</div><div class="stat-value green">${gp.under100kCount}/${gp.totalAnalyzed || (gp.topApps || []).length || 20}</div></div>
               <div class="stat-box"><div class="stat-label">Avg Rating</div><div class="stat-value yellow">${gp.avgRating || '—'}★</div></div>
             </div>
             <div class="idea-comp-strip">
-              <div class="idea-comp-strip-title">Top 6 Google Play Competitors</div>
+              <div class="idea-comp-strip-title">Top ${(gp.topApps || []).length || 20} Google Play Competitors</div>
               ${(gp.topApps || []).map(a => `
                 <div class="idea-comp-mini" onclick="openDetail('${escJs(a.appId)}')">
                   <div class="idea-comp-mini-left">
@@ -801,7 +801,7 @@ async function runCrossPlatformCompare() {
               <div class="stat-box"><div class="stat-label">Avg Rating</div><div class="stat-value yellow">${ios.avgRating || '—'}★</div></div>
             </div>
             <div class="idea-comp-strip">
-              <div class="idea-comp-strip-title">Top 6 iOS App Store Competitors (Ratings · Price)</div>
+              <div class="idea-comp-strip-title">Top ${(ios.topApps || []).length || 20} iOS App Store Competitors (Ratings · Price)</div>
               ${(ios.topApps || []).map(a => `
                 <a class="idea-comp-mini" href="${escHtml(a.url || '#')}" target="_blank" rel="noopener" style="text-decoration:none">
                   <div class="idea-comp-mini-left">

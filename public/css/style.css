@@ -2380,6 +2380,11 @@ body {
   justify-content: space-between;
   margin-bottom: 12px;
 }
+.phone-results-scroll {
+  max-height: 760px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
 .phone-result-card {
   display: flex;
   gap: 10px;

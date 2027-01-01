@@ -573,7 +573,7 @@ async function runSearch() {
                 <span class="badge ${s.badgeClass || 'badge-gray'}" style="margin-left:6px">${escHtml(s.opportunityLabel || '')}</span>
               </div>
               <div class="aso-banner-sub">
-                ${s.under100kCount || 0}/${s.totalRanked || 10} Top apps ≤100K installs · Avg ${s.avgRating || '—'}★ · ${s.stale180Count || 0} stale (6m+)
+                ${s.under100kCount || 0}/${s.totalRanked || 20} Top apps ≤100K installs · Avg ${s.avgRating || '—'}★ · ${s.stale180Count || 0} stale (6m+)
               </div>
             </div>
           </div>
@@ -1150,7 +1150,7 @@ async function loadReviews(appId) {
   const extra=document.getElementById('detail-extra');
   extra.innerHTML=`<div class="loading-state"><div class="spinner"></div></div>`;
   try {
-    const data=await fetchJson(`${API}/api/reviews/${encodeURIComponent(appId)}?lang=${document.getElementById('globalLang').value}&num=10`);
+    const data=await fetchJson(`${API}/api/reviews/${encodeURIComponent(appId)}?lang=${document.getElementById('globalLang').value}&num=20`);
     const html=data.reviews.map(r=>`<div class="review-card"><div class="review-header"><span class="review-user">${r.userName||'Anonymous'}</span><span class="review-rating">${'★'.repeat(r.score||0)}${'☆'.repeat(5-(r.score||0))}</span></div><div class="review-text">${r.text||'—'}</div><div class="review-date">${fmtDate(r.date)}</div></div>`).join('');
     extra.innerHTML=`<div class="detail-section-title" style="margin-top:1.5rem">Reviews (${data.reviews.length})</div><div style="margin-top:.75rem">${html}</div>`;
   } catch(e){ extra.innerHTML=`<div class="error-state">⚠ ${e.message}</div>`; }
@@ -1429,7 +1429,7 @@ window.exportKwCompareCsv = function() {
   if (!items.length) return;
   downloadCsv(
     `keyword-compare-${kwCompareState.country}-${items.length}kws.csv`,
-    ['Rank', 'Keyword', 'Opportunity Score', 'Opportunity Label', 'Volume Score', 'Est. Monthly Searches', 'Difficulty', 'Crackability', '≤100K Top10', 'Avg Rating', 'Stale 6m+', 'Exact Title Matches', '#1 App', '#1 Installs'],
+    ['Rank', 'Keyword', 'Opportunity Score', 'Opportunity Label', 'Volume Score', 'Est. Monthly Searches', 'Difficulty', 'Crackability', '≤100K Top20', 'Avg Rating', 'Stale 6m+', 'Exact Title Matches', '#1 App', '#1 Installs'],
     items.map((item, idx) => [
       idx + 1, item.keyword, item.opportunityScore, item.opportunityLabel,
       item.volumeScore, item.searchesPerMonth, item.difficultyScore,
@@ -1602,7 +1602,7 @@ function renderKeywordCompareReport(el) {
                 <th>Volume</th>
                 <th>Difficulty</th>
                 <th>Crackable</th>
-                <th>≤100K Top10</th>
+                <th>≤100K Top20</th>
                 <th>Avg Rating</th>
                 <th>Actions</th>
               </tr>
@@ -1694,7 +1694,7 @@ function renderKeywordReport(el, data) {
   const compCloudHtml = (competitorKeywords && competitorKeywords.length)
     ? `<div class="extracted-chips">
          ${competitorKeywords.map(k => `
-           <span class="kw-chip" onclick="quickAnalyzeKeyword('${escJs(k.term)}', '${escJs(country)}')" title="Used by ${k.appsUsing} Top 10 competitors · Click to analyze">
+           <span class="kw-chip" onclick="quickAnalyzeKeyword('${escJs(k.term)}', '${escJs(country)}')" title="Used by ${k.appsUsing} Top ${stats.totalRanked || 20} competitors · Click to analyze">
              ${escHtml(k.term)} <span class="kw-density">${k.appsUsing} apps</span>
            </span>
          `).join('')}
@@ -1820,7 +1820,7 @@ function renderKeywordReport(el, data) {
             <span class="metric-max-score">/ 100</span>
           </div>
           <div class="metric-bar-track"><div class="metric-bar-fill ${crkColor}" style="width:${crackability?.score ?? 50}%"></div></div>
-          <div class="metric-sub-detail">≤100K in Top 10: <strong>${stats.under100kCount || 0}</strong> · Newcomers (&lt;2y): <strong>${stats.newcomerWinners || 0}</strong></div>
+          <div class="metric-sub-detail">≤100K in Top ${stats.totalRanked || 20}: <strong>${stats.under100kCount || 0}</strong> · Newcomers (&lt;2y): <strong>${stats.newcomerWinners || 0}</strong></div>
         </div>
 
         <div class="metric-card">
@@ -2194,7 +2194,7 @@ function renderIdeaCard(idea) {
 
       <div class="idea-stats-row">
         <div class="stat-box">
-          <div class="stat-label">≤100K Top8</div>
+          <div class="stat-label">≤100K Top20</div>
           <div class="stat-value ${idea.stats.under100kCount >= 2 ? 'green' : ''}">${idea.stats.under100kCount}/${idea.stats.totalAnalyzed}</div>
         </div>
         <div class="stat-box">
@@ -2218,7 +2218,7 @@ function renderIdeaCard(idea) {
 
       ${compHtml ? `
         <div class="idea-comp-strip">
-          <div class="idea-comp-strip-title">Top 4 Play Store Competitors (Installs · Rating)</div>
+          <div class="idea-comp-strip-title">Top 4 of ${(idea.competitors || []).length || 20} Competitors (open Blueprint for all ${(idea.competitors || []).length || 20})</div>
           ${compHtml}
         </div>
       ` : ''}
@@ -2672,9 +2672,9 @@ function renderBlueprintModal(data) {
       <!-- FULL TOP 8 TABLE -->
       <div class="bp-section">
         <div class="bp-section-title">
-          <span>🏆 Top 8 Ranking Competitors Breakdown</span>
+          <span>🏆 Top ${(data.competitors || []).length || 20} Ranking Competitors Breakdown</span>
           <span style="display:flex;align-items:center;gap:8px">
-            ${(data.competitors || []).length ? `<button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:all_comps', this)" title="Copy all Top 8 competitors' titles &amp; descriptions at once">📋 Copy All Titles &amp; Descs</button>` : ''}
+            ${(data.competitors || []).length ? `<button type="button" class="copy-inline-btn" onclick="copyFromBuffer('bp:all_comps', this)" title="Copy all Top ${(data.competitors || []).length || 20} competitors' titles &amp; descriptions at once">📋 Copy All Titles &amp; Descs</button>` : ''}
             <span>Click any app for full details</span>
           </span>
         </div>

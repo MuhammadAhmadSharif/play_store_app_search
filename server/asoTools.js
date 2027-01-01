@@ -334,15 +334,15 @@ export async function auditStoreListing({
 /**
  * 3. VISUAL STOREFRONT & SCREENSHOT COMPARATOR (CTR / Creative Research)
  */
-export async function fetchVisualComparator(term, { country = 'us', lang = 'en', num = 8 } = {}) {
+export async function fetchVisualComparator(term, { country = 'us', lang = 'en', num = 20 } = {}) {
   const clean = String(term || '').trim();
   if (!clean) throw new Error('Keyword is required');
   const c = String(country || 'us').toLowerCase();
   const l = String(lang || 'en').toLowerCase();
-  const lim = Math.min(Math.max(parseInt(num, 10) || 8, 4), 10);
+  const lim = Math.min(Math.max(parseInt(num, 10) || 20, 4), 25);
 
   const candidates = (await getRankedPackageIds(clean, { country: c, lang: l, num: lim })).slice(0, lim);
-  const details = await mapLimit(candidates, 6, item => getAppDetailCached(item.appId, { country: c, lang: l }));
+  const details = await mapLimit(candidates, 8, item => getAppDetailCached(item.appId, { country: c, lang: l }));
 
   const apps = details.filter(Boolean).map((raw, idx) => {
     const screenshots = Array.isArray(raw.screenshots)
@@ -598,26 +598,27 @@ export async function analyzeKeywordGap({ myAppId, competitorAppIds = [], countr
 /**
  * 6. PRIVACY, DATA SAFETY & PERMISSIONS COMPARATOR
  */
-export async function comparePrivacyAndPermissions({ keyword = '', appIds = [], country = 'us', lang = 'en' } = {}) {
+export async function comparePrivacyAndPermissions({ keyword = '', appIds = [], country = 'us', lang = 'en', num = 20 } = {}) {
   const c = String(country || 'us').toLowerCase();
   const l = String(lang || 'en').toLowerCase();
+  const lim = Math.min(Math.max(parseInt(num, 10) || 20, 1), 25);
 
   let targetIds = (Array.isArray(appIds) ? appIds : String(appIds || '').split(/[\n,]+/))
     .map(s => String(s || '').trim())
     .filter(Boolean)
-    .slice(0, 5);
+    .slice(0, lim);
 
   const cleanKw = String(keyword || '').trim();
   if (!targetIds.length && cleanKw) {
-    const cands = await getRankedPackageIds(cleanKw, { country: c, lang: l, num: 5 });
-    targetIds = cands.slice(0, 5).map(x => x.appId);
+    const cands = await getRankedPackageIds(cleanKw, { country: c, lang: l, num: Math.max(lim + 4, 24) });
+    targetIds = cands.slice(0, lim).map(x => x.appId);
   }
 
   if (!targetIds.length) {
     throw new Error('Provide either a keyword or comma-separated appIds');
   }
 
-  const rows = await mapLimit(targetIds, 4, async (appId) => {
+  const rows = await mapLimit(targetIds, 6, async (appId) => {
     const [detail, dataSafety, permissions] = await Promise.all([
       getAppDetailCached(appId, { country: c, lang: l }),
       getDataSafetyCached(appId, { lang: l }),
@@ -679,10 +680,10 @@ export async function comparePlayVsIos(term, { country = 'us', lang = 'en' } = {
 
   const [playEval, iosApps] = await Promise.all([
     evaluateIdeaNiche(clean, { country: c, lang: l }),
-    searchAppStoreCached(clean, { country: c, limit: 8 }),
+    searchAppStoreCached(clean, { country: c, limit: 20 }),
   ]);
 
-  // Compute iOS opportunity heuristics from real Apple iTunes Search API data
+  // Display stats span all returned iOS apps (up to 20)
   const iosRated = iosApps.filter(a => a.score > 0);
   const iosAvgRating = iosRated.length
     ? +(iosRated.reduce((s, a) => s + a.score, 0) / iosRated.length).toFixed(2)
@@ -692,22 +693,28 @@ export async function comparePlayVsIos(term, { country = 'us', lang = 'en' } = {
   const iosLowRated = iosApps.filter(a => a.score > 0 && a.score < 4.3).length;
   const iosPaidCount = iosApps.filter(a => !a.free).length;
 
-  // Score iOS opportunity (0–100)
+  // Calibration safeguard: score iOS opportunity (0–100) from core Top 8 apps
+  const iosCore = iosApps.slice(0, 8);
+  const iosCoreMaxRatings = iosCore.length ? Math.max(...iosCore.map(a => a.ratings || 0)) : 0;
+  const iosCoreUnder500 = iosCore.filter(a => (a.ratings || 0) <= 500).length;
+  const iosCoreLowRated = iosCore.filter(a => a.score > 0 && a.score < 4.3).length;
+  const iosCorePaidCount = iosCore.filter(a => !a.free).length;
+
   let iosScore = 30;
-  if (iosMaxRatings >= 1000) iosScore += 22;
-  else if (iosMaxRatings >= 200) iosScore += 14;
-  else if (iosMaxRatings < 50) iosScore -= 15;
-  iosScore += iosUnder500Ratings * 8;
-  iosScore += iosLowRated * 7;
-  if (iosPaidCount >= 2) iosScore += 6; // Willingness to pay on iOS
-  if (iosApps.filter(a => (a.ratings || 0) >= 50000).length >= 4 && iosUnder500Ratings === 0) {
+  if (iosCoreMaxRatings >= 1000) iosScore += 22;
+  else if (iosCoreMaxRatings >= 200) iosScore += 14;
+  else if (iosCoreMaxRatings < 50) iosScore -= 15;
+  iosScore += iosCoreUnder500 * 8;
+  iosScore += iosCoreLowRated * 7;
+  if (iosCorePaidCount >= 2) iosScore += 6; // Willingness to pay on iOS
+  if (iosCore.filter(a => (a.ratings || 0) >= 50000).length >= 4 && iosCoreUnder500 === 0) {
     iosScore = Math.min(iosScore, 22);
   }
   iosScore = Math.max(5, Math.min(98, Math.round(iosScore)));
 
   let recommendation = 'Build on Android first — stronger indie opening on Google Play.';
   if (playEval.organicScore >= 68 && iosScore >= 68) {
-    recommendation = 'Cross-Platform Goldmine! Both Google Play and Apple App Store show strong demand with crackable Top 8 — ideal for a Flutter/cross-platform launch!';
+    recommendation = 'Cross-Platform Goldmine! Both Google Play and Apple App Store show strong demand with crackable Top 20 — ideal for a Flutter/cross-platform launch!';
   } else if (iosScore >= playEval.organicScore + 15 && iosScore >= 60) {
     recommendation = 'iOS App Store looks even more open than Google Play — high monetization upside for an iOS/Flutter release.';
   } else if (playEval.organicScore < 35 && iosScore < 35) {
@@ -723,9 +730,10 @@ export async function comparePlayVsIos(term, { country = 'us', lang = 'en' } = {
       organicScore: playEval.organicScore,
       verdict: playEval.verdict,
       estimatedDaily: playEval.estimatedDaily,
+      totalAnalyzed: playEval.stats.totalAnalyzed,
       under100kCount: playEval.stats.under100kCount,
       avgRating: playEval.stats.avgRating,
-      topApps: (playEval.competitors || []).slice(0, 6),
+      topApps: (playEval.competitors || []).slice(0, 20),
     },
     appStore: {
       iosScore,
@@ -737,7 +745,7 @@ export async function comparePlayVsIos(term, { country = 'us', lang = 'en' } = {
       under500Ratings: iosUnder500Ratings,
       lowRatedCount: iosLowRated,
       paidCount: iosPaidCount,
-      topApps: iosApps.slice(0, 6),
+      topApps: iosApps.slice(0, 20),
     },
   };
 }

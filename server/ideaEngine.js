@@ -322,7 +322,7 @@ function checkDeadNicheTrap(keyword) {
   return { isTrap: false, reason: null };
 }
 
-async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 10 } = {}) {
+async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 24 } = {}) {
   const scraperResults = await gplay.search({ term, lang, country, num }).catch(() => []);
   if (Array.isArray(scraperResults) && scraperResults.length) {
     return scraperResults.slice(0, num).map(item => ({
@@ -509,19 +509,20 @@ function classifyVerdict(organicScore, { isMegaWall, isNoDemand, isKnownTrap }) 
 function buildSignalReasons(metrics) {
   const wins = [];
   const risks = [];
+  const totalShown = metrics.totalAnalyzed || 20;
 
   if (metrics.top5Under100k >= 2) {
     wins.push(`${metrics.top5Under100k} of the Top 5 apps have ≤ 100K installs — a new app can rank page 1 fast.`);
   } else if (metrics.under100kCount >= 2) {
-    wins.push(`${metrics.under100kCount} of the Top 8 apps are small (≤ 100K installs), proving Google Play ranks indie apps here.`);
+    wins.push(`${metrics.under100kCount} of the Top ${totalShown} apps are small (≤ 100K installs), proving Google Play ranks indie apps here.`);
   } else if (metrics.under500kCount >= 2) {
-    wins.push(`${metrics.under500kCount} of the Top 8 apps are mid-sized (≤ 500K installs) — not locked down by giants.`);
+    wins.push(`${metrics.under500kCount} of the Top ${totalShown} apps are mid-sized (≤ 500K installs) — not locked down by giants.`);
   }
 
   if (metrics.veryLowRatedCount >= 1) {
     wins.push(`${metrics.veryLowRatedCount} top competitor${metrics.veryLowRatedCount > 1 ? 's have' : ' has'} terrible ratings (< 3.8★) — users are actively unhappy.`);
   } else if (metrics.lowRatedCount >= 2) {
-    wins.push(`${metrics.lowRatedCount} of Top 8 apps are rated below 4.2★ — clear quality gap to beat.`);
+    wins.push(`${metrics.lowRatedCount} of Top ${totalShown} apps are rated below 4.2★ — clear quality gap to beat.`);
   }
 
   if (metrics.stale180Count >= 2) {
@@ -529,11 +530,11 @@ function buildSignalReasons(metrics) {
   }
 
   if (metrics.nonExactTitleCount >= 4) {
-    wins.push(`${metrics.nonExactTitleCount} of Top 8 don't even match the exact keyword in their title (weak ASO supply).`);
+    wins.push(`${metrics.nonExactTitleCount} of Top ${totalShown} don't even match the exact keyword in their title (weak ASO supply).`);
   }
 
   if (metrics.newcomerWinners >= 1) {
-    wins.push(`${metrics.newcomerWinners} recently released app${metrics.newcomerWinners > 1 ? 's' : ''} (< 2 yrs) already broke into Top 8 with real installs.`);
+    wins.push(`${metrics.newcomerWinners} recently released app${metrics.newcomerWinners > 1 ? 's' : ''} (< 2 yrs) already broke into Top ${totalShown} with real installs.`);
   }
 
   if (metrics.maxInstallsInTop8 >= 500_000) {
@@ -577,14 +578,14 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
 
   const trapInfo = checkDeadNicheTrap(cleanKeyword);
 
-  // Fetch autocomplete suggestions + Top 8 search results concurrently (shared cache!)
+  // Fetch autocomplete suggestions + Top 20 search results concurrently (shared cache!)
   const [suggestions, candidates] = await Promise.all([
     getSuggestCached(cleanKeyword, { country, lang }),
-    getSearchCandidates(cleanKeyword, { country, lang, num: 10 }),
+    getSearchCandidates(cleanKeyword, { country, lang, num: 24 }),
   ]);
 
-  const top8Candidates = (candidates || []).slice(0, 8);
-  const detailed = await mapLimit(top8Candidates, 6, async (cand) => {
+  const top20Candidates = (candidates || []).slice(0, 20);
+  const detailed = await mapLimit(top20Candidates, 8, async (cand) => {
     const full = await getAppDetailCached(cand.appId, { country, lang });
     if (!full) return null;
     return {
@@ -651,20 +652,14 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
     return empty;
   }
 
-  // Compute raw SERP statistics
+  // Compute display SERP statistics across ALL returned apps (up to 20)
   const installsArr = validApps.map(a => a.minInstalls || 0).sort((a, b) => a - b);
   const medianInstalls = median(installsArr);
-  const maxInstallsInTop8 = installsArr[installsArr.length - 1] || 0;
-  const totalInstallsTop8 = installsArr.reduce((s, n) => s + n, 0);
+  const maxInstallsAll = installsArr[installsArr.length - 1] || 0;
 
-  const top5 = validApps.slice(0, 5);
-  const under10kCount = validApps.filter(a => (a.minInstalls || 0) <= 10_000).length;
   const under100kCount = validApps.filter(a => (a.minInstalls || 0) <= 100_000).length;
   const under500kCount = validApps.filter(a => (a.minInstalls || 0) <= 500_000).length;
   const over10mCount = validApps.filter(a => (a.minInstalls || 0) >= 10_000_000).length;
-  const over50mCount = validApps.filter(a => (a.minInstalls || 0) >= 50_000_000).length;
-  const top5Under100k = top5.filter(a => (a.minInstalls || 0) <= 100_000).length;
-  const top5Over10m = top5.filter(a => (a.minInstalls || 0) >= 10_000_000).length;
 
   const ratedApps = validApps.filter(a => (a.score || 0) > 0);
   const avgRating = ratedApps.length
@@ -678,22 +673,57 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
     const d = daysBetween(a.updated, now);
     return d != null && d >= 180;
   }).length;
-  const stale365Count = validApps.filter(a => {
-    const d = daysBetween(a.updated, now);
-    return d != null && d >= 365;
-  }).length;
 
   const newcomerWinners = validApps.filter(a => {
     const age = daysBetween(a.released, now);
     return age != null && age <= 730 && (a.minInstalls || 0) >= 1000;
   }).length;
 
+  // Calibration safeguard: anchor scoring math on coreApps (Top 8) so apps at #9–#20
+  // never distort validated organic/crackability/mega-wall verdicts.
+  const coreApps = validApps.slice(0, 8);
+  const coreInstallsArr = coreApps.map(a => a.minInstalls || 0).sort((a, b) => a - b);
+  const coreMedianInstalls = median(coreInstallsArr);
+  const maxInstallsInTop8 = coreInstallsArr[coreInstallsArr.length - 1] || 0;
+  const totalInstallsTop8 = coreInstallsArr.reduce((s, n) => s + n, 0);
+
+  const top5 = coreApps.slice(0, 5);
+  const coreUnder10kCount = coreApps.filter(a => (a.minInstalls || 0) <= 10_000).length;
+  const coreUnder100kCount = coreApps.filter(a => (a.minInstalls || 0) <= 100_000).length;
+  const coreUnder500kCount = coreApps.filter(a => (a.minInstalls || 0) <= 500_000).length;
+  const coreOver10mCount = coreApps.filter(a => (a.minInstalls || 0) >= 10_000_000).length;
+  const coreOver50mCount = coreApps.filter(a => (a.minInstalls || 0) >= 50_000_000).length;
+  const top5Under100k = top5.filter(a => (a.minInstalls || 0) <= 100_000).length;
+  const top5Over10m = top5.filter(a => (a.minInstalls || 0) >= 10_000_000).length;
+
+  const coreRatedApps = coreApps.filter(a => (a.score || 0) > 0);
+  const coreAvgRating = coreRatedApps.length
+    ? parseFloat((coreRatedApps.reduce((s, a) => s + a.score, 0) / coreRatedApps.length).toFixed(2))
+    : 0;
+  const coreLowRatedCount = coreApps.filter(a => a.score > 0 && a.score < 4.2).length;
+  const coreVeryLowRatedCount = coreApps.filter(a => a.score > 0 && a.score < 3.8).length;
+  const coreStale180Count = coreApps.filter(a => {
+    const d = daysBetween(a.updated, now);
+    return d != null && d >= 180;
+  }).length;
+  const coreStale365Count = coreApps.filter(a => {
+    const d = daysBetween(a.updated, now);
+    return d != null && d >= 365;
+  }).length;
+  const coreNewcomerWinners = coreApps.filter(a => {
+    const age = daysBetween(a.released, now);
+    return age != null && age <= 730 && (a.minInstalls || 0) >= 1000;
+  }).length;
+
   let exactTitleCount = 0;
   let broadTitleCount = 0;
+  let coreExactTitleCount = 0;
   const competitors = validApps.map((a, idx) => {
     const matchType = classifyTitleMatch(a.title, cleanKeyword);
-    if (matchType === 'exact') exactTitleCount++;
-    else if (matchType === 'broad') broadTitleCount++;
+    if (matchType === 'exact') {
+      exactTitleCount++;
+      if (idx < 8) coreExactTitleCount++;
+    } else if (matchType === 'broad') broadTitleCount++;
 
     const daysSinceUpdate = daysBetween(a.updated, now);
     const ageDays = daysBetween(a.released, now);
@@ -728,6 +758,7 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
   });
 
   const nonExactTitleCount = validApps.length - exactTitleCount;
+  const coreNonExactTitleCount = coreApps.length - coreExactTitleCount;
 
   // ── 1. DEMAND SCORE (0–100) ─────────────────────────────────────────────
   const kwLower = cleanKeyword.toLowerCase();
@@ -751,33 +782,33 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
   // ── 2. CRACKABILITY / INDIE FOOTHOLD SCORE (0–100) ──────────────────────
   let crackabilityScore = 22;
   crackabilityScore += top5Under100k * 16;
-  crackabilityScore += under100kCount * 9;
-  crackabilityScore += under500kCount * 5;
-  crackabilityScore += under10kCount * 5;
-  crackabilityScore += newcomerWinners * 11;
+  crackabilityScore += coreUnder100kCount * 9;
+  crackabilityScore += coreUnder500kCount * 5;
+  crackabilityScore += coreUnder10kCount * 5;
+  crackabilityScore += coreNewcomerWinners * 11;
   crackabilityScore -= top5Over10m * 14;
-  crackabilityScore -= over50mCount * 8;
+  crackabilityScore -= coreOver50mCount * 8;
 
-  if (medianInstalls >= 10_000_000) crackabilityScore -= 24;
-  else if (medianInstalls >= 1_000_000 && under100kCount === 0) crackabilityScore -= 14;
-  else if (medianInstalls >= 10_000 && medianInstalls <= 1_000_000) crackabilityScore += 12;
+  if (coreMedianInstalls >= 10_000_000) crackabilityScore -= 24;
+  else if (coreMedianInstalls >= 1_000_000 && coreUnder100kCount === 0) crackabilityScore -= 14;
+  else if (coreMedianInstalls >= 10_000 && coreMedianInstalls <= 1_000_000) crackabilityScore += 12;
 
   crackabilityScore = Math.max(0, Math.min(99, Math.round(crackabilityScore)));
 
   // ── 3. COMPETITOR WEAKNESS / QUALITY GAP SCORE (0–100) ──────────────────
   let weaknessScore = 16;
-  weaknessScore += lowRatedCount * 11;
-  weaknessScore += veryLowRatedCount * 11;
-  weaknessScore += stale180Count * 8;
-  weaknessScore += stale365Count * 6;
-  weaknessScore += nonExactTitleCount * 6;
-  if (avgRating > 0 && avgRating < 4.1) weaknessScore += 12;
-  else if (avgRating >= 4.6 && exactTitleCount >= 5) weaknessScore -= 12;
+  weaknessScore += coreLowRatedCount * 11;
+  weaknessScore += coreVeryLowRatedCount * 11;
+  weaknessScore += coreStale180Count * 8;
+  weaknessScore += coreStale365Count * 6;
+  weaknessScore += coreNonExactTitleCount * 6;
+  if (coreAvgRating > 0 && coreAvgRating < 4.1) weaknessScore += 12;
+  else if (coreAvgRating >= 4.6 && coreExactTitleCount >= 5) weaknessScore -= 12;
   weaknessScore = Math.max(5, Math.min(98, Math.round(weaknessScore)));
 
   // ── 4. RED-OCEAN / DEAD-ZONE GUARDRAILS ─────────────────────────────────
-  const isMegaWall = (top5Over10m >= 4 && under100kCount === 0) ||
-    (over10mCount >= 5 && under100kCount === 0 && under500kCount <= 1);
+  const isMegaWall = (top5Over10m >= 4 && coreUnder100kCount === 0) ||
+    (coreOver10mCount >= 5 && coreUnder100kCount === 0 && coreUnder500kCount <= 1);
   const isNoDemand = maxInstallsInTop8 < 10_000 && cleanSuggest.length < 2;
 
   // ── 5. COMPOSITE ORGANIC OPPORTUNITY SCORE (0–100) ──────────────────────
@@ -811,7 +842,7 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
   });
 
   const estimatedDaily = estimateIndieDailyDownloads({
-    validApps,
+    validApps: coreApps,
     demandScore,
     crackabilityScore,
     isMegaWall,
@@ -819,8 +850,10 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
   });
 
   const signals = buildSignalReasons({
+    totalAnalyzed: validApps.length,
     top5Under100k,
     under100kCount,
+    coreUnder100kCount,
     under500kCount,
     over10mCount,
     top5Over10m,
@@ -829,7 +862,7 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
     stale180Count,
     nonExactTitleCount,
     newcomerWinners,
-    maxInstallsInTop8,
+    maxInstallsInTop8: maxInstallsAll,
     avgRating,
     isMegaWall,
     isNoDemand,
@@ -870,7 +903,7 @@ export async function evaluateIdeaNiche(term, { country = 'us', lang = 'en' } = 
     stats: {
       totalAnalyzed: validApps.length,
       medianInstalls,
-      maxInstalls: maxInstallsInTop8,
+      maxInstalls: maxInstallsAll,
       under100kCount,
       under500kCount,
       over10mCount,
@@ -991,7 +1024,7 @@ export async function generateIdeaBlueprint(term, { country = 'us', lang = 'en' 
   if (evaluation.stats.nonExactTitleCount >= 4) {
     mvpFeatures.push({
       title: 'Exact-Match ASO Advantage',
-      detail: `${evaluation.stats.nonExactTitleCount} of Top 8 apps lack the exact keyword in their title. Leading your Play Store title with "${evaluation.ideaTitle}" gives an immediate ranking lift.`,
+      detail: `${evaluation.stats.nonExactTitleCount} of Top ${evaluation.stats.totalAnalyzed || 20} apps lack the exact keyword in their title. Leading your Play Store title with "${evaluation.ideaTitle}" gives an immediate ranking lift.`,
       source: 'Title match gap',
     });
   }

@@ -95,7 +95,7 @@ play-explorer/
 | GET | `/api/cache-stats` | Shared in-memory app/autocomplete/search/privacy/iOS cache stats |
 | POST | `/api/aso/rank-check` | Live Top 50 Keyword Rank Tracker for any app across up to 20 keywords |
 | POST | `/api/aso/listing-audit` | Store Listing Optimizer & Keyword Density Auditor (30/80/4000 limits) |
-| GET | `/api/aso/visual-board?q=` | Top 8 Visual Storefront & Screenshot Gallery Comparator |
+| GET | `/api/aso/visual-board?q=` | Top 20 Visual Storefront & Screenshot Gallery Comparator |
 | GET | `/api/aso/localization?q=` | 12-market native-language Localization Opportunity Finder |
 | POST | `/api/aso/keyword-gap` | Competitor Keyword Gap Spy (find missing ranking keywords) |
 | GET | `/api/aso/privacy-compare` | Google Play Data Safety & Permissions comparator |

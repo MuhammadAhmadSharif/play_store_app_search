@@ -86,7 +86,7 @@ export function classifyTitleMatch(title, keyword) {
   return 'none';
 }
 
-async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 15 } = {}) {
+async function getSearchCandidates(term, { lang = 'en', country = 'us', num = 25 } = {}) {
   const scraperResults = await gplay.search({ term, lang, country, num }).catch(() => []);
   if (Array.isArray(scraperResults) && scraperResults.length) {
     return scraperResults.map(item => ({
@@ -210,7 +210,7 @@ function buildAsoRecommendations({ cleanKeyword, stats, difficulty, crackability
   if (stats.under100kCount >= 2) {
     tips.push({
       type: 'win',
-      title: 'Proven Indie Foothold in Top 10',
+      title: 'Proven Indie Foothold in Top 20',
       detail: `${stats.under100kCount} of Top ${stats.totalRanked} ranking apps have ≤100K installs — Google Play actively ranks smaller/newer apps here.`,
     });
   } else if (stats.over10mCount >= 4 && stats.under100kCount === 0) {
@@ -283,9 +283,9 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
     prefix3.length >= 2 ? getSuggestCached(prefix3, { lang: l, country: c }) : [],
     prefix5.length >= 4 ? getSuggestCached(prefix5, { lang: l, country: c }) : [],
     getSuggestCached(`${cleanKeyword} free`, { lang: l, country: c }),
-    Array.isArray(preloadedApps) && preloadedApps.length
+    Array.isArray(preloadedApps) && preloadedApps.length >= 20
       ? Promise.resolve(preloadedApps)
-      : getSearchCandidates(cleanKeyword, { lang: l, country: c, num: 15 }),
+      : getSearchCandidates(cleanKeyword, { lang: l, country: c, num: 25 }),
   ]);
 
   if (!searchCandidates || !searchCandidates.length) {
@@ -311,9 +311,9 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
     };
   }
 
-  // 2. Fetch full details for Top 10 using shared deduplicated cache (concurrency 6)
-  const top10 = searchCandidates.slice(0, 10);
-  const detailedApps = await mapLimit(top10, 6, async (candidate) => {
+  // 2. Fetch full details for Top 20 using shared deduplicated cache (concurrency 8)
+  const top20 = searchCandidates.slice(0, 20);
+  const detailedApps = await mapLimit(top20, 8, async (candidate) => {
     // Reuse if preloaded already contains full detail fields
     if (candidate.minInstalls != null && candidate.updated != null && candidate.title) {
       return candidate;
@@ -451,7 +451,10 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
   const volumeMeta = computeVolumeMetadata(volumeScore);
 
   // 5. Indie Foothold / SERP Crackability Stats
+  // Display stats span all 20 returned apps; crackability scoring stays anchored on Top 5 + core Top 10
+  // so small apps ranked #15–#20 don't falsely mark a red-ocean wall as crackable.
   const top5 = rankedApps.slice(0, 5);
+  const coreTop10 = rankedApps.slice(0, 10);
   const under100kCount = rankedApps.filter(a => a.installs <= 100_000).length;
   const under500kCount = rankedApps.filter(a => a.installs <= 500_000).length;
   const over10mCount = rankedApps.filter(a => a.installs >= 10_000_000).length;
@@ -464,10 +467,19 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
     return age != null && age <= 730 && a.installs >= 1000;
   }).length;
 
-  let crackabilityScore = 25 + top5Under100k * 15 + under100kCount * 8 + under500kCount * 4 + newcomerWinners * 10 - top5Over10m * 14;
-  if (medianInstalls >= 10_000_000) crackabilityScore -= 22;
-  else if (medianInstalls >= 10_000 && medianInstalls <= 1_000_000) crackabilityScore += 10;
-  if (top5Over10m >= 4 && under100kCount === 0) crackabilityScore = Math.min(crackabilityScore, 10);
+  const coreUnder100k = coreTop10.filter(a => a.installs <= 100_000).length;
+  const coreUnder500k = coreTop10.filter(a => a.installs <= 500_000).length;
+  const coreNewcomers = coreTop10.filter(a => {
+    const age = daysSince(a.released, now);
+    return age != null && age <= 730 && a.installs >= 1000;
+  }).length;
+  const coreInstallsSorted = coreTop10.map(a => a.installs || 0).sort((a, b) => a - b);
+  const coreMedianInstalls = coreInstallsSorted.length ? coreInstallsSorted[Math.floor(coreInstallsSorted.length / 2)] : 0;
+
+  let crackabilityScore = 25 + top5Under100k * 15 + coreUnder100k * 8 + coreUnder500k * 4 + coreNewcomers * 10 - top5Over10m * 14;
+  if (coreMedianInstalls >= 10_000_000) crackabilityScore -= 22;
+  else if (coreMedianInstalls >= 10_000 && coreMedianInstalls <= 1_000_000) crackabilityScore += 10;
+  if (top5Over10m >= 4 && coreUnder100k === 0) crackabilityScore = Math.min(crackabilityScore, 10);
   crackabilityScore = Math.max(5, Math.min(99, Math.round(crackabilityScore)));
 
   const crackability = {
@@ -549,7 +561,7 @@ export async function analyzeKeyword(term, { country = 'us', lang = 'en', preloa
       };
     });
 
-  // 9. Competitor Title & Summary Keyword Cloud (aggregated across Top 10)
+  // 9. Competitor Title & Summary Keyword Cloud (aggregated across Top 20)
   const compKwMap = new Map();
   for (const app of validApps) {
     const kws = extractMetadataKeywords({ title: app.title, summary: app.summary, description: '' });

@@ -336,13 +336,13 @@ export async function searchAppsWithRelevance(options) {
     apps.sort((a, b) => (b.minInstalls || 0) - (a.minInstalls || 0));
   }
 
-  // 6. Zero-duplicate-fetch ASO summary using already-fetched Top 10 store-order apps!
+  // 6. Zero-duplicate-fetch ASO summary using already-fetched Top 20 store-order apps!
   let asoSummary = null;
   if (qTerm && rawStoreOrderApps.length) {
     const asoData = await analyzeKeyword(qTerm, {
       country: c,
       lang: l,
-      preloadedApps: rawStoreOrderApps.slice(0, 10),
+      preloadedApps: rawStoreOrderApps.slice(0, 20),
     }).catch(() => null);
 
     if (asoData) {
